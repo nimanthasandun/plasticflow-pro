@@ -13,6 +13,7 @@ import Suppliers from "./pages/Suppliers";
 import Molds from "./pages/Molds";
 import Machines from "./pages/Machines";
 import Production from "./pages/Production";
+import ProductionJobs from "./pages/ProductionJobs";
 import ProductionOutput from "./pages/ProductionOutput";
 import Customers from "./pages/Customers";
 import Sales from "./pages/Sales";
@@ -86,6 +87,14 @@ const App = () => (
               element={
                 <ProtectedRoute>
                   <Production />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/production-jobs"
+              element={
+                <ProtectedRoute>
+                  <ProductionJobs />
                 </ProtectedRoute>
               }
             />

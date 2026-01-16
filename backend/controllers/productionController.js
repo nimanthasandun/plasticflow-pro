@@ -6,7 +6,7 @@ const db = require('../config/db');
 exports.getAllProductionJobs = async (req, res) => {
   try {
     const { date, machine_id, mold_id } = req.query;
-    
+
     let query = `
       SELECT 
         pj.*,
@@ -20,7 +20,7 @@ exports.getAllProductionJobs = async (req, res) => {
       LEFT JOIN operators o ON pj.operator_id = o.id
       WHERE 1=1
     `;
-    
+
     const params = [];
 
     if (date) {
@@ -114,7 +114,7 @@ exports.getProductionJob = async (req, res) => {
 // @access  Private
 exports.createProductionJob = async (req, res) => {
   const connection = await db.getConnection();
-  
+
   try {
     await connection.beginTransaction();
 
@@ -165,7 +165,7 @@ exports.createProductionJob = async (req, res) => {
 
     if (existingProduct.length > 0) {
       finished_product_id = existingProduct[0].id;
-      
+
       // Update finished product stock
       await connection.query(
         `UPDATE finished_products 
@@ -328,7 +328,7 @@ exports.getFinishedProducts = async (req, res) => {
       LEFT JOIN molds mo ON fp.mold_id = mo.id
       WHERE 1=1
     `;
-    
+
     const params = [];
 
     if (search) {
@@ -341,10 +341,18 @@ exports.getFinishedProducts = async (req, res) => {
 
     const [products] = await db.query(query, params);
 
+    // Add product_code if it doesn't exist
+    const productsWithCode = products.map(product => {
+      if (!product.product_code) {
+        product.product_code = `FP-${String(product.id).padStart(4, '0')}`;
+      }
+      return product;
+    });
+
     res.status(200).json({
       success: true,
-      count: products.length,
-      data: products
+      count: productsWithCode.length,
+      data: productsWithCode
     });
 
   } catch (error) {
@@ -353,5 +361,262 @@ exports.getFinishedProducts = async (req, res) => {
       success: false,
       message: 'Error fetching finished products'
     });
+  }
+};
+
+// @desc    Create finished product
+// @route   POST /api/production/finished-products
+// @access  Private
+exports.createFinishedProduct = async (req, res) => {
+  try {
+    const { name, mold_id } = req.body;
+
+    if (!name) {
+      return res.status(400).json({
+        success: false,
+        message: 'Product name is required'
+      });
+    }
+
+    // Check if product_code column exists
+    const [columns] = await db.query(
+      `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS 
+       WHERE TABLE_NAME = 'finished_products' AND COLUMN_NAME = 'product_code'`
+    );
+
+    const hasProductCode = columns.length > 0;
+    let product_code = null;
+
+    if (hasProductCode) {
+      // Generate product code
+      const [lastProduct] = await db.query(
+        'SELECT product_code FROM finished_products ORDER BY id DESC LIMIT 1'
+      );
+
+      let nextNumber = 1;
+      if (lastProduct.length > 0 && lastProduct[0].product_code) {
+        const match = lastProduct[0].product_code.match(/PRD-(\d+)/);
+        if (match) {
+          nextNumber = parseInt(match[1]) + 1;
+        }
+      }
+
+      product_code = `PRD-${String(nextNumber).padStart(4, '0')}`;
+    }
+
+    // Insert finished product
+    let insertQuery, insertParams;
+    if (hasProductCode) {
+      insertQuery = `INSERT INTO finished_products (name, product_code, mold_id, total_produced, available_stock)
+                     VALUES (?, ?, ?, 0, 0)`;
+      insertParams = [name, product_code, mold_id || null];
+    } else {
+      insertQuery = `INSERT INTO finished_products (name, mold_id, total_produced, available_stock)
+                     VALUES (?, ?, 0, 0)`;
+      insertParams = [name, mold_id || null];
+    }
+
+    const [result] = await db.query(insertQuery, insertParams);
+
+    const [newProduct] = await db.query(
+      `SELECT fp.*, mo.name as mold_name, mo.code as mold_code
+       FROM finished_products fp
+       LEFT JOIN molds mo ON fp.mold_id = mo.id
+       WHERE fp.id = ?`,
+      [result.insertId]
+    );
+
+    // Add product_code to response if it doesn't exist in DB
+    const responseData = newProduct[0];
+    if (!hasProductCode && !responseData.product_code) {
+      responseData.product_code = `FP-${String(responseData.id).padStart(4, '0')}`;
+    }
+
+    res.status(201).json({
+      success: true,
+      message: 'Finished product created successfully',
+      data: responseData
+    });
+
+  } catch (error) {
+    console.error('Create finished product error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Error creating finished product'
+    });
+  }
+};
+
+// @desc    Update production job
+// @route   PUT /api/production/:id
+// @access  Private
+exports.updateProductionJob = async (req, res) => {
+  const connection = await db.getConnection();
+
+  try {
+    await connection.beginTransaction();
+
+    const {
+      job_date,
+      machine_id,
+      mold_id,
+      operator_id,
+      product_name,
+      good_qty,
+      damage_qty,
+      wastage_qty,
+      notes
+    } = req.body;
+
+    // Check if job exists
+    const [existingJob] = await connection.query(
+      'SELECT * FROM production_jobs WHERE id = ?',
+      [req.params.id]
+    );
+
+    if (existingJob.length === 0) {
+      await connection.rollback();
+      return res.status(404).json({
+        success: false,
+        message: 'Production job not found'
+      });
+    }
+
+    const oldJob = existingJob[0];
+
+    // Update production job
+    await connection.query(
+      `UPDATE production_jobs 
+       SET job_date = ?, machine_id = ?, mold_id = ?, operator_id = ?,
+           product_name = ?, good_qty = ?, damage_qty = ?, wastage_qty = ?, notes = ?
+       WHERE id = ?`,
+      [
+        job_date || oldJob.job_date,
+        machine_id || oldJob.machine_id,
+        mold_id || oldJob.mold_id,
+        operator_id || oldJob.operator_id,
+        product_name || oldJob.product_name,
+        good_qty !== undefined ? good_qty : oldJob.good_qty,
+        damage_qty !== undefined ? damage_qty : oldJob.damage_qty,
+        wastage_qty !== undefined ? wastage_qty : oldJob.wastage_qty,
+        notes !== undefined ? notes : oldJob.notes,
+        req.params.id
+      ]
+    );
+
+    // Update finished product stock if good_qty changed
+    if (good_qty !== undefined && good_qty !== oldJob.good_qty && oldJob.finished_product_id) {
+      const qtyDiff = good_qty - oldJob.good_qty;
+      await connection.query(
+        `UPDATE finished_products 
+         SET total_produced = total_produced + ?,
+             available_stock = available_stock + ?
+         WHERE id = ?`,
+        [qtyDiff, qtyDiff, oldJob.finished_product_id]
+      );
+    }
+
+    await connection.commit();
+
+    // Get updated job
+    const [updatedJob] = await connection.query(
+      `SELECT pj.*, m.name as machine_name, mo.name as mold_name, o.name as operator_name
+       FROM production_jobs pj
+       LEFT JOIN machines m ON pj.machine_id = m.id
+       LEFT JOIN molds mo ON pj.mold_id = mo.id
+       LEFT JOIN operators o ON pj.operator_id = o.id
+       WHERE pj.id = ?`,
+      [req.params.id]
+    );
+
+    res.status(200).json({
+      success: true,
+      message: 'Production job updated successfully',
+      data: updatedJob[0]
+    });
+
+  } catch (error) {
+    await connection.rollback();
+    console.error('Update production job error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Error updating production job'
+    });
+  } finally {
+    connection.release();
+  }
+};
+
+// @desc    Delete production job
+// @route   DELETE /api/production/:id
+// @access  Private
+exports.deleteProductionJob = async (req, res) => {
+  const connection = await db.getConnection();
+
+  try {
+    await connection.beginTransaction();
+
+    // Get job details
+    const [job] = await connection.query(
+      'SELECT * FROM production_jobs WHERE id = ?',
+      [req.params.id]
+    );
+
+    if (job.length === 0) {
+      await connection.rollback();
+      return res.status(404).json({
+        success: false,
+        message: 'Production job not found'
+      });
+    }
+
+    const jobData = job[0];
+
+    // Reverse finished product stock
+    if (jobData.finished_product_id) {
+      await connection.query(
+        `UPDATE finished_products 
+         SET total_produced = total_produced - ?,
+             available_stock = available_stock - ?
+         WHERE id = ?`,
+        [jobData.good_qty, jobData.good_qty, jobData.finished_product_id]
+      );
+    }
+
+    // Delete production materials
+    await connection.query(
+      'DELETE FROM production_materials WHERE production_job_id = ?',
+      [req.params.id]
+    );
+
+    // Delete material transactions
+    await connection.query(
+      `DELETE FROM material_transactions 
+       WHERE reference_type = 'PRODUCTION' AND reference_id = ?`,
+      [req.params.id]
+    );
+
+    // Delete production job
+    await connection.query(
+      'DELETE FROM production_jobs WHERE id = ?',
+      [req.params.id]
+    );
+
+    await connection.commit();
+
+    res.status(200).json({
+      success: true,
+      message: 'Production job deleted successfully'
+    });
+
+  } catch (error) {
+    await connection.rollback();
+    console.error('Delete production job error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Error deleting production job'
+    });
+  } finally {
+    connection.release();
   }
 };

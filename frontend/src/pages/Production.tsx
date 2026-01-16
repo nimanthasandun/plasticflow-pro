@@ -12,9 +12,25 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Plus, Trash2, Save, Loader2 } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { Calendar } from "@/components/ui/calendar";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { Plus, Trash2, Save, Loader2, UserPlus, CalendarIcon, Edit, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
+import { format } from "date-fns";
 
 interface MaterialUsed {
   id: string;
@@ -52,6 +68,14 @@ interface Operator {
   employee_code: string;
 }
 
+interface FinishedProduct {
+  id: number;
+  name: string;
+  product_code: string;
+  mold_id: number;
+  mold_name: string;
+}
+
 interface RecentJob {
   id: number;
   job_number: string;
@@ -61,6 +85,8 @@ interface RecentJob {
   product_name: string;
   good_qty: number;
   damage_qty: number;
+  operator_name: string;
+  notes: string;
 }
 
 const API_URL = "http://localhost:5000/api";
@@ -98,14 +124,27 @@ export default function Production() {
     },
   ]);
 
+  const [finishedProducts, setFinishedProducts] = useState<FinishedProduct[]>([]);
+  const [selectedDate, setSelectedDate] = useState<Date>(new Date());
+  const [isOperatorDialogOpen, setIsOperatorDialogOpen] = useState(false);
+  const [isProductDialogOpen, setIsProductDialogOpen] = useState(false);
+  const [newOperatorName, setNewOperatorName] = useState("");
+  const [newOperatorPhone, setNewOperatorPhone] = useState("");
+  const [newProductName, setNewProductName] = useState("");
+  const [editingJobId, setEditingJobId] = useState<number | null>(null);
+
   // Fetch all data
   useEffect(() => {
     fetchMaterials();
     fetchMachines();
     fetchMolds();
     fetchOperators();
-    fetchRecentJobs();
+    fetchFinishedProducts();
   }, []);
+
+  useEffect(() => {
+    fetchRecentJobs();
+  }, [selectedDate]);
 
   const fetchMaterials = async () => {
     try {
@@ -162,14 +201,123 @@ export default function Production() {
   const fetchRecentJobs = async () => {
     try {
       const token = localStorage.getItem("token");
-      const today = new Date().toISOString().split("T")[0];
-      const response = await fetch(`${API_URL}/production?date=${today}`, {
+      const dateStr = format(selectedDate, "yyyy-MM-dd");
+      const response = await fetch(`${API_URL}/production?date=${dateStr}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await response.json();
       if (data.success) setRecentJobs(data.data);
     } catch (error) {
       console.error("Fetch recent jobs error:", error);
+    }
+  };
+
+  const fetchFinishedProducts = async () => {
+    try {
+      const token = localStorage.getItem("token");
+      const response = await fetch(`${API_URL}/production/finished-products`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await response.json();
+      if (data.success) setFinishedProducts(data.data);
+    } catch (error) {
+      console.error("Fetch finished products error:", error);
+    }
+  };
+
+  const handleCreateOperator = async () => {
+    try {
+      const token = localStorage.getItem("token");
+      const response = await fetch(`${API_URL}/operators`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ name: newOperatorName, phone: newOperatorPhone }),
+      });
+      const data = await response.json();
+      if (data.success) {
+        toast({
+          title: "Success",
+          description: `Operator ${data.data.name} (${data.data.employee_code}) created`,
+        });
+        setNewOperatorName("");
+        setNewOperatorPhone("");
+        setIsOperatorDialogOpen(false);
+        fetchOperators();
+        setFormData({ ...formData, operator_id: data.data.id.toString() });
+      }
+    } catch (error) {
+      console.error("Create operator error:", error);
+      toast({
+        title: "Error",
+        description: "Failed to create operator",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleCreateProduct = async () => {
+    try {
+      const token = localStorage.getItem("token");
+      const response = await fetch(`${API_URL}/production/finished-products`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          name: newProductName,
+          mold_id: formData.mold_id ? parseInt(formData.mold_id) : null
+        }),
+      });
+      const data = await response.json();
+      if (data.success) {
+        toast({
+          title: "Success",
+          description: `Product ${data.data.name} (${data.data.product_code}) created`,
+        });
+        setNewProductName("");
+        setIsProductDialogOpen(false);
+        fetchFinishedProducts();
+        setFormData({ ...formData, product_name: data.data.name });
+      }
+    } catch (error) {
+      console.error("Create product error:", error);
+      toast({
+        title: "Error",
+        description: "Failed to create product",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleDeleteJob = async (jobId: number) => {
+    if (!confirm("Are you sure you want to delete this job?")) return;
+
+    try {
+      const token = localStorage.getItem("token");
+      const response = await fetch(`${API_URL}/production/${jobId}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await response.json();
+      if (data.success) {
+        toast({
+          title: "Success",
+          description: "Production job deleted successfully",
+        });
+        fetchRecentJobs();
+        fetchMaterials();
+      }
+    } catch (error) {
+      console.error("Delete job error:", error);
+      toast({
+        title: "Error",
+        description: "Failed to delete job",
+        variant: "destructive",
+      });
     }
   };
 
@@ -199,12 +347,12 @@ export default function Production() {
       materialsUsed.map((m) =>
         m.id === id
           ? {
-              ...m,
-              material_id: materialId,
-              materialName: material?.name || "",
-              unit: material?.unit || "kg",
-              stockAvailable: material?.current_stock || 0,
-            }
+            ...m,
+            material_id: materialId,
+            materialName: material?.name || "",
+            unit: material?.unit || "kg",
+            stockAvailable: material?.current_stock || 0,
+          }
           : m
       )
     );
@@ -348,26 +496,80 @@ export default function Production() {
                   </div>
                   <div className="space-y-2">
                     <Label>Operator</Label>
-                    <Select
-                      value={formData.operator_id}
-                      onValueChange={(value) =>
-                        setFormData({ ...formData, operator_id: value })
-                      }
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select operator" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {operators.map((operator) => (
-                          <SelectItem
-                            key={operator.id}
-                            value={operator.id.toString()}
-                          >
-                            {operator.name} ({operator.employee_code})
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <div className="flex gap-2">
+                      <Select
+                        value={formData.operator_id}
+                        onValueChange={(value) =>
+                          setFormData({ ...formData, operator_id: value })
+                        }
+                      >
+                        <SelectTrigger className="flex-1">
+                          <SelectValue placeholder="Select operator" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {operators.map((operator) => (
+                            <SelectItem
+                              key={operator.id}
+                              value={operator.id.toString()}
+                            >
+                              {operator.name} ({operator.employee_code})
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <Dialog open={isOperatorDialogOpen} onOpenChange={setIsOperatorDialogOpen}>
+                        <DialogTrigger asChild>
+                          <Button type="button" variant="outline" size="icon">
+                            <UserPlus className="h-4 w-4" />
+                          </Button>
+                        </DialogTrigger>
+                        <DialogContent>
+                          <DialogHeader>
+                            <DialogTitle>Create New Operator</DialogTitle>
+                            <DialogDescription>
+                              Add a new operator with auto-generated employee code
+                            </DialogDescription>
+                          </DialogHeader>
+                          <div className="space-y-4">
+                            <div className="space-y-2">
+                              <Label>Name *</Label>
+                              <Input
+                                value={newOperatorName}
+                                onChange={(e) => setNewOperatorName(e.target.value)}
+                                placeholder="Enter operator name"
+                              />
+                            </div>
+                            <div className="space-y-2">
+                              <Label>Phone</Label>
+                              <Input
+                                value={newOperatorPhone}
+                                onChange={(e) => setNewOperatorPhone(e.target.value)}
+                                placeholder="Enter phone number"
+                              />
+                            </div>
+                            <div className="text-sm text-muted-foreground">
+                              Employee code will be auto-generated (e.g., EMP-001)
+                            </div>
+                          </div>
+                          <DialogFooter>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              onClick={() => setIsOperatorDialogOpen(false)}
+                            >
+                              Cancel
+                            </Button>
+                            <Button
+                              type="button"
+                              onClick={handleCreateOperator}
+                              disabled={!newOperatorName}
+                            >
+                              Create Operator
+                            </Button>
+                          </DialogFooter>
+                        </DialogContent>
+                      </Dialog>
+                    </div>
                   </div>
                 </div>
 
@@ -398,8 +600,8 @@ export default function Production() {
                                   machine.status === "running"
                                     ? "bg-success"
                                     : machine.status === "idle"
-                                    ? "bg-warning"
-                                    : "bg-destructive"
+                                      ? "bg-warning"
+                                      : "bg-destructive"
                                 )}
                               />
                               {machine.name} ({machine.code})
@@ -435,14 +637,71 @@ export default function Production() {
                 {/* Product Name */}
                 <div className="space-y-2">
                   <Label>Product Name *</Label>
-                  <Input
-                    placeholder="e.g. Baby Plate Blue"
-                    value={formData.product_name}
-                    onChange={(e) =>
-                      setFormData({ ...formData, product_name: e.target.value })
-                    }
-                    required
-                  />
+                  <div className="flex gap-2">
+                    <Select
+                      value={formData.product_name}
+                      onValueChange={(value) =>
+                        setFormData({ ...formData, product_name: value })
+                      }
+                      required
+                    >
+                      <SelectTrigger className="flex-1">
+                        <SelectValue placeholder="Select or create product" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {finishedProducts.map((product) => (
+                          <SelectItem key={product.id} value={product.name}>
+                            {product.name} ({product.product_code})
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Dialog open={isProductDialogOpen} onOpenChange={setIsProductDialogOpen}>
+                      <DialogTrigger asChild>
+                        <Button type="button" variant="outline" size="icon">
+                          <Plus className="h-4 w-4" />
+                        </Button>
+                      </DialogTrigger>
+                      <DialogContent>
+                        <DialogHeader>
+                          <DialogTitle>Create New Product</DialogTitle>
+                          <DialogDescription>
+                            Add a new finished product with auto-generated code
+                          </DialogDescription>
+                        </DialogHeader>
+                        <div className="space-y-4">
+                          <div className="space-y-2">
+                            <Label>Product Name *</Label>
+                            <Input
+                              value={newProductName}
+                              onChange={(e) => setNewProductName(e.target.value)}
+                              placeholder="e.g. Baby Plate Blue"
+                            />
+                          </div>
+                          <div className="text-sm text-muted-foreground">
+                            Product code will be auto-generated (e.g., PRD-0001)
+                            {formData.mold_id && " and linked to selected mold"}
+                          </div>
+                        </div>
+                        <DialogFooter>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => setIsProductDialogOpen(false)}
+                          >
+                            Cancel
+                          </Button>
+                          <Button
+                            type="button"
+                            onClick={handleCreateProduct}
+                            disabled={!newProductName}
+                          >
+                            Create Product
+                          </Button>
+                        </DialogFooter>
+                      </DialogContent>
+                    </Dialog>
+                  </div>
                 </div>
 
                 {/* Materials Used */}
@@ -599,12 +858,36 @@ export default function Production() {
         <div className="space-y-6">
           <Card>
             <CardHeader>
-              <CardTitle className="text-lg">Today's Jobs</CardTitle>
+              <div className="flex items-center justify-between">
+                <CardTitle className="text-lg">Jobs</CardTitle>
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button
+                      variant="outline"
+                      className={cn(
+                        "justify-start text-left font-normal",
+                        !selectedDate && "text-muted-foreground"
+                      )}
+                    >
+                      <CalendarIcon className="mr-2 h-4 w-4" />
+                      {selectedDate ? format(selectedDate, "PPP") : <span>Pick a date</span>}
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-auto p-0">
+                    <Calendar
+                      mode="single"
+                      selected={selectedDate}
+                      onSelect={(date) => date && setSelectedDate(date)}
+                      initialFocus
+                    />
+                  </PopoverContent>
+                </Popover>
+              </div>
             </CardHeader>
             <CardContent className="space-y-4">
               {recentJobs.length === 0 ? (
                 <p className="text-sm text-muted-foreground text-center py-4">
-                  No jobs recorded today
+                  No jobs recorded for this date
                 </p>
               ) : (
                 recentJobs.map((job) => (
@@ -616,15 +899,23 @@ export default function Production() {
                       <span className="font-mono text-sm font-medium text-primary">
                         {job.job_number}
                       </span>
-                      <span className="text-xs text-muted-foreground">
-                        {new Date(job.job_date).toLocaleDateString()}
-                      </span>
+                      <div className="flex gap-1">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-7 w-7"
+                          onClick={() => handleDeleteJob(job.id)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5 text-destructive" />
+                        </Button>
+                      </div>
                     </div>
                     <p className="font-medium mb-1">{job.product_name}</p>
-                    <p className="text-sm text-muted-foreground mb-3">
+                    <p className="text-sm text-muted-foreground mb-2">
                       {job.machine_name} • {job.mold_name}
+                      {job.operator_name && ` • ${job.operator_name}`}
                     </p>
-                    <div className="flex gap-4 text-sm">
+                    <div className="flex gap-4 text-sm mb-2">
                       <span className="text-success font-medium">
                         ✓ {job.good_qty} good
                       </span>
@@ -632,6 +923,11 @@ export default function Production() {
                         ✗ {job.damage_qty} damage
                       </span>
                     </div>
+                    {job.notes && (
+                      <p className="text-xs text-muted-foreground mt-2 italic">
+                        {job.notes}
+                      </p>
+                    )}
                   </div>
                 ))
               )}
