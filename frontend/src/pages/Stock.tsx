@@ -1,5 +1,7 @@
+import { useState, useEffect } from "react";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -8,90 +10,28 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Search, Filter, Download, ArrowUpCircle, ArrowDownCircle } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Search, Filter, Download, Loader2, Settings } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useState } from "react";
+import { useToast } from "@/hooks/use-toast";
 
 interface StockItem {
-  id: string;
+  id: number;
   code: string;
   name: string;
   type: "virgin" | "raw" | "colour" | "additive" | "packing";
   unit: string;
-  totalIn: number;
-  totalUsed: number;
-  currentBalance: number;
-  reorderLevel: number;
+  current_stock: number;
+  reorder_level: number;
+  last_purchase_price: number | null;
 }
 
-const mockStock: StockItem[] = [
-  {
-    id: "1",
-    code: "PP-001",
-    name: "PP Virgin",
-    type: "virgin",
-    unit: "kg",
-    totalIn: 500,
-    totalUsed: 250,
-    currentBalance: 250,
-    reorderLevel: 100,
-  },
-  {
-    id: "2",
-    code: "HDPE-001",
-    name: "HDPE Raw",
-    type: "raw",
-    unit: "kg",
-    totalIn: 400,
-    totalUsed: 220,
-    currentBalance: 180,
-    reorderLevel: 80,
-  },
-  {
-    id: "3",
-    code: "COLOR-BLUE-002",
-    name: "Blue Masterbatch",
-    type: "colour",
-    unit: "kg",
-    totalIn: 50,
-    totalUsed: 35,
-    currentBalance: 15,
-    reorderLevel: 20,
-  },
-  {
-    id: "4",
-    code: "COLOR-RED-001",
-    name: "Red Masterbatch",
-    type: "colour",
-    unit: "kg",
-    totalIn: 60,
-    totalUsed: 25,
-    currentBalance: 35,
-    reorderLevel: 20,
-  },
-  {
-    id: "5",
-    code: "PACK-001",
-    name: "Polythene Bags 12x18",
-    type: "packing",
-    unit: "pcs",
-    totalIn: 2000,
-    totalUsed: 1550,
-    currentBalance: 450,
-    reorderLevel: 500,
-  },
-  {
-    id: "6",
-    code: "ADD-UV-001",
-    name: "UV Stabilizer",
-    type: "additive",
-    unit: "kg",
-    totalIn: 25,
-    totalUsed: 10,
-    currentBalance: 15,
-    reorderLevel: 10,
-  },
-];
+const API_URL = "http://localhost:5000/api";
 
 const typeLabels = {
   virgin: { label: "Virgin", className: "bg-primary/10 text-primary" },
@@ -102,23 +42,123 @@ const typeLabels = {
 };
 
 export default function Stock() {
+  const [stockItems, setStockItems] = useState<StockItem[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<string>("all");
+  const [isLoading, setIsLoading] = useState(false);
+  const [isReorderOpen, setIsReorderOpen] = useState(false);
+  const [selectedItem, setSelectedItem] = useState<StockItem | null>(null);
+  const [newReorderLevel, setNewReorderLevel] = useState(0);
+  const [isSaving, setIsSaving] = useState(false);
+  const { toast } = useToast();
 
-  const filteredStock = mockStock.filter((item) => {
+  // Fetch stock items
+  const fetchStock = async () => {
+    setIsLoading(true);
+    try {
+      const token = localStorage.getItem("token");
+      const url = `${API_URL}/materials${typeFilter !== 'all' ? `?type=${typeFilter}` : ''}`;
+      const response = await fetch(url, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      const data = await response.json();
+      if (data.success) {
+        setStockItems(data.data);
+      }
+    } catch (error) {
+      console.error("Fetch stock error:", error);
+      toast({
+        title: "Error",
+        description: "Unable to fetch stock data",
+        variant: "destructive",
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchStock();
+  }, [typeFilter]);
+
+  // Open reorder level dialog
+  const openReorderDialog = (item: StockItem) => {
+    setSelectedItem(item);
+    setNewReorderLevel(item.reorder_level);
+    setIsReorderOpen(true);
+  };
+
+  // Handle reorder level update
+  const handleUpdateReorderLevel = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedItem) return;
+
+    setIsSaving(true);
+
+    try {
+      const token = localStorage.getItem("token");
+      const response = await fetch(
+        `${API_URL}/materials/${selectedItem.id}`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            name: selectedItem.name,
+            type: selectedItem.type,
+            unit: selectedItem.unit,
+            reorder_level: newReorderLevel,
+          }),
+        }
+      );
+
+      const data = await response.json();
+
+      if (data.success) {
+        toast({
+          title: "Success",
+          description: "Reorder level updated successfully",
+        });
+        setIsReorderOpen(false);
+        fetchStock();
+      } else {
+        toast({
+          title: "Error",
+          description: data.message || "Failed to update reorder level",
+          variant: "destructive",
+        });
+      }
+    } catch (error) {
+      console.error("Update reorder level error:", error);
+      toast({
+        title: "Error",
+        description: "Unable to update reorder level",
+        variant: "destructive",
+      });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  // Filter stock items
+  const filteredStock = stockItems.filter((item) => {
     const matchesSearch =
       item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       item.code.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesType = typeFilter === "all" || item.type === typeFilter;
-    return matchesSearch && matchesType;
+    return matchesSearch;
   });
 
   const totalValue = filteredStock.reduce(
-    (sum, item) => sum + item.currentBalance,
+    (sum, item) => sum + (item.current_stock * (item.last_purchase_price || 0)),
     0
   );
   const lowStockCount = filteredStock.filter(
-    (item) => item.currentBalance < item.reorderLevel
+    (item) => item.current_stock < item.reorder_level
   ).length;
 
   return (
@@ -140,18 +180,11 @@ export default function Stock() {
         </div>
         <div className="stat-card">
           <p className="text-sm font-medium text-muted-foreground">
-            Stock Movement Today
+            Total Stock Value
           </p>
-          <div className="flex items-center gap-4 mt-1">
-            <span className="flex items-center gap-1 text-success font-semibold">
-              <ArrowUpCircle className="h-5 w-5" />
-              +150 kg
-            </span>
-            <span className="flex items-center gap-1 text-destructive font-semibold">
-              <ArrowDownCircle className="h-5 w-5" />
-              -85 kg
-            </span>
-          </div>
+          <p className="stat-card-value mt-1 text-success">
+            Rs. {totalValue.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+          </p>
         </div>
       </div>
 
@@ -186,76 +219,166 @@ export default function Stock() {
         </Button>
       </div>
 
-      {/* Stock Table */}
-      <div className="bg-card rounded-lg border border-border overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Code</th>
-                <th>Material Name</th>
-                <th>Type</th>
-                <th>Total Stock In</th>
-                <th>Total Used</th>
-                <th>Current Balance</th>
-                <th>Unit</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredStock.map((item) => {
-                const isLowStock = item.currentBalance < item.reorderLevel;
-                return (
-                  <tr key={item.id}>
-                    <td className="font-mono font-medium text-primary">
-                      {item.code}
-                    </td>
-                    <td className="font-medium">{item.name}</td>
-                    <td>
-                      <span
-                        className={cn(
-                          "status-badge",
-                          typeLabels[item.type].className
-                        )}
-                      >
-                        {typeLabels[item.type].label}
-                      </span>
-                    </td>
-                    <td className="text-success font-medium">
-                      +{item.totalIn}
-                    </td>
-                    <td className="text-destructive font-medium">
-                      -{item.totalUsed}
-                    </td>
-                    <td>
-                      <span
-                        className={cn(
-                          "font-bold text-lg",
-                          isLowStock ? "text-destructive" : "text-foreground"
-                        )}
-                      >
-                        {item.currentBalance}
-                      </span>
-                    </td>
-                    <td className="text-muted-foreground">{item.unit}</td>
-                    <td>
-                      {isLowStock ? (
-                        <span className="status-badge status-badge-danger">
-                          Low Stock
-                        </span>
-                      ) : (
-                        <span className="status-badge status-badge-success">
-                          OK
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+      {/* Update Reorder Level Dialog */}
+      <Dialog open={isReorderOpen} onOpenChange={setIsReorderOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Update Reorder Level - {selectedItem?.name}</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleUpdateReorderLevel} className="space-y-4 mt-4">
+            {selectedItem && (
+              <div className="p-3 rounded-lg bg-muted/50 space-y-1">
+                <div className="flex justify-between text-sm">
+                  <span className="text-muted-foreground">Material Code:</span>
+                  <span className="font-mono font-medium">{selectedItem.code}</span>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-muted-foreground">Current Stock:</span>
+                  <span className="font-semibold">{selectedItem.current_stock} {selectedItem.unit}</span>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-muted-foreground">Current Reorder Level:</span>
+                  <span className="font-medium">{selectedItem.reorder_level} {selectedItem.unit}</span>
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <Label>New Reorder Level *</Label>
+              <Input
+                type="number"
+                step="0.01"
+                placeholder="0"
+                value={newReorderLevel || ""}
+                onChange={(e) => setNewReorderLevel(parseFloat(e.target.value) || 0)}
+                required
+                min="0"
+              />
+              <p className="text-xs text-muted-foreground">
+                Set the minimum stock level before reorder alert
+              </p>
+            </div>
+
+            <div className="flex justify-end gap-2 mt-4">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsReorderOpen(false)}
+                disabled={isSaving}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={isSaving}>
+                {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                Update Reorder Level
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Loading State */}
+      {isLoading && (
+        <div className="flex justify-center items-center py-12">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
         </div>
-      </div>
+      )}
+
+      {/* Stock Table */}
+      {!isLoading && (
+        <div className="bg-card rounded-lg border border-border overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Code</th>
+                  <th>Material Name</th>
+                  <th>Type</th>
+                  <th>Current Stock</th>
+                  <th>Reorder Level</th>
+                  <th>Last Price</th>
+                  <th>Unit</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredStock.map((item) => {
+                  const isLowStock = item.current_stock < item.reorder_level;
+                  return (
+                    <tr key={item.id}>
+                      <td className="font-mono font-medium text-primary">
+                        {item.code}
+                      </td>
+                      <td className="font-medium">{item.name}</td>
+                      <td>
+                        <span
+                          className={cn(
+                            "status-badge",
+                            typeLabels[item.type].className
+                          )}
+                        >
+                          {typeLabels[item.type].label}
+                        </span>
+                      </td>
+                      <td>
+                        <span
+                          className={cn(
+                            "font-bold text-lg",
+                            isLowStock ? "text-destructive" : "text-success"
+                          )}
+                        >
+                          {item.current_stock}
+                        </span>
+                      </td>
+                      <td className="text-muted-foreground">
+                        {item.reorder_level}
+                      </td>
+                      <td className="text-muted-foreground">
+                        {item.last_purchase_price && item.last_purchase_price > 0
+                          ? `Rs. ${Number(item.last_purchase_price).toFixed(2)}`
+                          : "N/A"}
+                      </td>
+                      <td className="text-muted-foreground">{item.unit}</td>
+                      <td>
+                        {isLowStock ? (
+                          <span className="status-badge status-badge-danger">
+                            Low Stock
+                          </span>
+                        ) : (
+                          <span className="status-badge status-badge-success">
+                            OK
+                          </span>
+                        )}
+                      </td>
+                      <td>
+                        <div className="flex items-center gap-1">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8"
+                            onClick={() => openReorderDialog(item)}
+                            title="Update Reorder Level"
+                          >
+                            <Settings className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Empty State */}
+      {!isLoading && filteredStock.length === 0 && (
+        <div className="text-center py-12">
+          <p className="text-muted-foreground">No stock items found</p>
+        </div>
+      )}
     </AppLayout>
   );
 }
