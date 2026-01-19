@@ -1,83 +1,94 @@
+import { useState, useEffect } from "react";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Search, Download } from "lucide-react";
+import { Search, Download, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useState } from "react";
 
 interface ProductOutput {
-  id: string;
-  productName: string;
-  moldName: string;
-  totalProduced: number;
-  soldQty: number;
-  availableStock: number;
+  id: number;
+  name: string;
+  product_code: string;
+  mold_name: string;
+  mold_code: string;
+  total_produced: number;
+  sold_qty: number;
+  available_stock: number;
 }
 
-const mockOutput: ProductOutput[] = [
-  {
-    id: "1",
-    productName: "Baby Plate Red",
-    moldName: "Baby Plate",
-    totalProduced: 4500,
-    soldQty: 4050,
-    availableStock: 450,
-  },
-  {
-    id: "2",
-    productName: "Baby Plate Blue",
-    moldName: "Baby Plate",
-    totalProduced: 3200,
-    soldQty: 2800,
-    availableStock: 400,
-  },
-  {
-    id: "3",
-    productName: "500ml Container Lid",
-    moldName: "Container Lid 500ml",
-    totalProduced: 12500,
-    soldQty: 11680,
-    availableStock: 820,
-  },
-  {
-    id: "4",
-    productName: "Blue Bottle Cap",
-    moldName: "Water Bottle Cap",
-    totalProduced: 58000,
-    soldQty: 56800,
-    availableStock: 1200,
-  },
-  {
-    id: "5",
-    productName: "Red Bottle Cap",
-    moldName: "Water Bottle Cap",
-    totalProduced: 42000,
-    soldQty: 41500,
-    availableStock: 500,
-  },
-  {
-    id: "6",
-    productName: "Large Storage Box",
-    moldName: "Storage Box Large",
-    totalProduced: 850,
-    soldQty: 765,
-    availableStock: 85,
-  },
-];
+const API_URL = "http://localhost:5000/api";
 
 export default function ProductionOutput() {
+  const [products, setProducts] = useState<ProductOutput[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
 
-  const filteredOutput = mockOutput.filter(
+  useEffect(() => {
+    fetchProducts();
+  }, []);
+
+  const fetchProducts = async () => {
+    setIsLoading(true);
+    try {
+      const token = localStorage.getItem("token");
+      const response = await fetch(`${API_URL}/production/finished-products`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await response.json();
+      if (data.success) {
+        setProducts(data.data);
+      }
+    } catch (error) {
+      console.error("Fetch products error:", error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const filteredOutput = products.filter(
     (item) =>
-      item.productName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.moldName.toLowerCase().includes(searchQuery.toLowerCase())
+      item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (item.mold_name && item.mold_name.toLowerCase().includes(searchQuery.toLowerCase())) ||
+      (item.product_code && item.product_code.toLowerCase().includes(searchQuery.toLowerCase()))
   );
 
   const totalAvailable = filteredOutput.reduce(
-    (sum, item) => sum + item.availableStock,
+    (sum, item) => sum + item.available_stock,
     0
   );
+
+  const totalProduced = filteredOutput.reduce(
+    (sum, item) => sum + item.total_produced,
+    0
+  );
+
+  const handleExport = () => {
+    // Create CSV content
+    const headers = ["Product Code", "Product Name", "Mold", "Total Produced", "Sold Qty", "Available Stock", "Status"];
+    const csvContent = [
+      headers.join(","),
+      ...filteredOutput.map(item => [
+        item.product_code,
+        `"${item.name}"`,
+        item.mold_name ? `"${item.mold_name}"` : '""',
+        item.total_produced,
+        item.sold_qty,
+        item.available_stock,
+        item.available_stock < 100 ? "Low Stock" : "In Stock"
+      ].join(","))
+    ].join("\n");
+
+    // Download CSV
+    const blob = new Blob([csvContent], { type: 'text/csv' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `production-output-${new Date().toISOString().split('T')[0]}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    window.URL.revokeObjectURL(url);
+  };
 
   return (
     <AppLayout
@@ -105,9 +116,7 @@ export default function ProductionOutput() {
             Total Produced (All Time)
           </p>
           <p className="stat-card-value mt-1">
-            {filteredOutput
-              .reduce((sum, item) => sum + item.totalProduced, 0)
-              .toLocaleString()}
+            {totalProduced.toLocaleString()}
           </p>
         </div>
       </div>
@@ -117,76 +126,105 @@ export default function ProductionOutput() {
         <div className="relative flex-1 max-w-md">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
-            placeholder="Search products or molds..."
+            placeholder="Search products, codes, or molds..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="pl-10"
           />
         </div>
-        <Button variant="outline">
+        <Button variant="outline" onClick={handleExport}>
           <Download className="h-4 w-4 mr-2" />
-          Export
+          Export to CSV
         </Button>
       </div>
 
+      {/* Loading State */}
+      {isLoading && (
+        <div className="flex justify-center items-center py-12">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        </div>
+      )}
+
       {/* Output Table */}
-      <div className="bg-card rounded-lg border border-border overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Product Name</th>
-                <th>Mold</th>
-                <th>Total Produced</th>
-                <th>Sold Qty</th>
-                <th>Available Stock</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredOutput.map((item) => {
-                const stockPercentage =
-                  (item.availableStock / item.totalProduced) * 100;
-                return (
-                  <tr key={item.id}>
-                    <td className="font-medium">{item.productName}</td>
-                    <td className="text-muted-foreground">{item.moldName}</td>
-                    <td className="font-mono">
-                      {item.totalProduced.toLocaleString()}
-                    </td>
-                    <td className="font-mono text-muted-foreground">
-                      {item.soldQty.toLocaleString()}
-                    </td>
-                    <td>
-                      <span
-                        className={cn(
-                          "font-bold text-lg",
-                          item.availableStock < 100
-                            ? "text-warning"
-                            : "text-success"
-                        )}
-                      >
-                        {item.availableStock.toLocaleString()}
-                      </span>
-                    </td>
-                    <td>
-                      {item.availableStock < 100 ? (
-                        <span className="status-badge status-badge-warning">
-                          Low Stock
-                        </span>
-                      ) : (
-                        <span className="status-badge status-badge-success">
-                          In Stock
-                        </span>
-                      )}
+      {!isLoading && (
+        <div className="bg-card rounded-lg border border-border overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Product Code</th>
+                  <th>Product Name</th>
+                  <th>Mold</th>
+                  <th>Total Produced</th>
+                  <th>Sold Qty</th>
+                  <th>Available Stock</th>
+                  <th>Stock %</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredOutput.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="text-center py-8 text-muted-foreground">
+                      No finished products found. Create production jobs to see output here.
                     </td>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                ) : (
+                  filteredOutput.map((item) => {
+                    const stockPercentage =
+                      item.total_produced > 0
+                        ? ((item.available_stock / item.total_produced) * 100).toFixed(1)
+                        : "0.0";
+                    return (
+                      <tr key={item.id}>
+                        <td className="font-mono font-medium text-primary">
+                          {item.product_code}
+                        </td>
+                        <td className="font-medium">{item.name}</td>
+                        <td className="text-muted-foreground">
+                          {item.mold_name || "N/A"}
+                        </td>
+                        <td className="font-mono">
+                          {item.total_produced.toLocaleString()}
+                        </td>
+                        <td className="font-mono text-muted-foreground">
+                          {item.sold_qty.toLocaleString()}
+                        </td>
+                        <td>
+                          <span
+                            className={cn(
+                              "font-bold text-lg",
+                              item.available_stock < 100
+                                ? "text-warning"
+                                : "text-success"
+                            )}
+                          >
+                            {item.available_stock.toLocaleString()}
+                          </span>
+                        </td>
+                        <td className="text-muted-foreground">
+                          {stockPercentage}%
+                        </td>
+                        <td>
+                          {item.available_stock < 100 ? (
+                            <span className="status-badge status-badge-warning">
+                              Low Stock
+                            </span>
+                          ) : (
+                            <span className="status-badge status-badge-success">
+                              In Stock
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
-      </div>
+      )}
     </AppLayout>
   );
 }

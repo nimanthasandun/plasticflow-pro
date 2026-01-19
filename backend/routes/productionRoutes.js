@@ -8,14 +8,16 @@ const {
   deleteProductionJob,
   getProductionStats,
   getFinishedProducts,
-  createFinishedProduct
+  createFinishedProduct,
+  getDamageReport // ADD THIS
 } = require('../controllers/productionController');
 const { protect } = require('../middleware/authMiddleware');
 
 router.use(protect);
 
-// Stats route (must be before /:id)
+// Stats and reports (must be before /:id)
 router.get('/stats', getProductionStats);
+router.get('/damage-report', getDamageReport); // ADD THIS
 
 // Finished products routes
 router.route('/finished-products')

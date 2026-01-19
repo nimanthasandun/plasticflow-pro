@@ -109,7 +109,6 @@ export default function Production() {
     product_name: "",
     good_qty: 0,
     damage_qty: 0,
-    wastage_qty: 0,
     notes: "",
   });
 
@@ -444,7 +443,6 @@ export default function Production() {
       product_name: "",
       good_qty: 0,
       damage_qty: 0,
-      wastage_qty: 0,
       notes: "",
     });
     setMaterialsUsed([
@@ -807,21 +805,6 @@ export default function Production() {
                         })
                       }
                       className="text-lg"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Wastage (kg)</Label>
-                    <Input
-                      type="number"
-                      step="0.01"
-                      placeholder="0"
-                      value={formData.wastage_qty || ""}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          wastage_qty: parseFloat(e.target.value) || 0,
-                        })
-                      }
                     />
                   </div>
                 </div>

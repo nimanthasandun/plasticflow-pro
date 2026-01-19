@@ -15,6 +15,7 @@ import Machines from "./pages/Machines";
 import Production from "./pages/Production";
 import ProductionJobs from "./pages/ProductionJobs";
 import ProductionOutput from "./pages/ProductionOutput";
+import DamageReport from "./pages/DamageReport";
 import Customers from "./pages/Customers";
 import Sales from "./pages/Sales";
 import Packing from "./pages/Packing";
@@ -103,6 +104,14 @@ const App = () => (
               element={
                 <ProtectedRoute>
                   <ProductionOutput />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/damage-report"
+              element={
+                <ProtectedRoute>
+                  <DamageReport />
                 </ProtectedRoute>
               }
             />

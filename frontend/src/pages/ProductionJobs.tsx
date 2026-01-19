@@ -57,7 +57,6 @@ interface ProductionJob {
     product_name: string;
     good_qty: number;
     damage_qty: number;
-    wastage_qty: number;
     notes: string;
     created_at: string;
 }
@@ -221,7 +220,6 @@ export default function ProductionJobs() {
 
     const totalGoodQty = filteredJobs.reduce((sum, job) => sum + (Number(job.good_qty) || 0), 0);
     const totalDamageQty = filteredJobs.reduce((sum, job) => sum + (Number(job.damage_qty) || 0), 0);
-    const totalWastage = filteredJobs.reduce((sum, job) => sum + (Number(job.wastage_qty) || 0), 0);
 
     return (
         <AppLayout
@@ -230,7 +228,7 @@ export default function ProductionJobs() {
         >
             <div className="space-y-6">
                 {/* Summary Cards */}
-                <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <Card>
                         <CardHeader className="pb-3">
                             <CardTitle className="text-sm font-medium text-muted-foreground">
@@ -262,18 +260,6 @@ export default function ProductionJobs() {
                         <CardContent>
                             <div className="text-2xl font-bold text-destructive">
                                 {totalDamageQty.toLocaleString()}
-                            </div>
-                        </CardContent>
-                    </Card>
-                    <Card>
-                        <CardHeader className="pb-3">
-                            <CardTitle className="text-sm font-medium text-muted-foreground">
-                                Total Wastage
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="text-2xl font-bold text-warning">
-                                {totalWastage.toFixed(2)} kg
                             </div>
                         </CardContent>
                     </Card>
@@ -401,20 +387,19 @@ export default function ProductionJobs() {
                                         <TableHead>Operator</TableHead>
                                         <TableHead className="text-right">Good Qty</TableHead>
                                         <TableHead className="text-right">Damage Qty</TableHead>
-                                        <TableHead className="text-right">Wastage</TableHead>
                                         <TableHead className="text-right">Actions</TableHead>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
                                     {isLoading ? (
                                         <TableRow>
-                                            <TableCell colSpan={10} className="text-center py-8">
+                                            <TableCell colSpan={9} className="text-center py-8">
                                                 Loading...
                                             </TableCell>
                                         </TableRow>
                                     ) : filteredJobs.length === 0 ? (
                                         <TableRow>
-                                            <TableCell colSpan={10} className="text-center py-8 text-muted-foreground">
+                                            <TableCell colSpan={9} className="text-center py-8 text-muted-foreground">
                                                 No production jobs found
                                             </TableCell>
                                         </TableRow>
@@ -442,9 +427,6 @@ export default function ProductionJobs() {
                                                     <Badge variant="outline" className="bg-destructive/10 text-destructive border-destructive/20">
                                                         {job.damage_qty.toLocaleString()}
                                                     </Badge>
-                                                </TableCell>
-                                                <TableCell className="text-right">
-                                                    {job.wastage_qty ? `${job.wastage_qty} kg` : "-"}
                                                 </TableCell>
                                                 <TableCell className="text-right">
                                                     <div className="flex justify-end gap-2">
@@ -516,7 +498,7 @@ export default function ProductionJobs() {
                             {/* Quantities */}
                             <div>
                                 <Label className="text-muted-foreground mb-2 block">Production Quantities</Label>
-                                <div className="grid grid-cols-3 gap-4">
+                                <div className="grid grid-cols-2 gap-4">
                                     <div className="p-3 rounded-lg bg-success/10 border border-success/20">
                                         <p className="text-sm text-muted-foreground">Good Quantity</p>
                                         <p className="text-2xl font-bold text-success">
@@ -527,12 +509,6 @@ export default function ProductionJobs() {
                                         <p className="text-sm text-muted-foreground">Damage Quantity</p>
                                         <p className="text-2xl font-bold text-destructive">
                                             {selectedJob.damage_qty.toLocaleString()}
-                                        </p>
-                                    </div>
-                                    <div className="p-3 rounded-lg bg-warning/10 border border-warning/20">
-                                        <p className="text-sm text-muted-foreground">Wastage</p>
-                                        <p className="text-2xl font-bold text-warning">
-                                            {selectedJob.wastage_qty || 0} kg
                                         </p>
                                     </div>
                                 </div>

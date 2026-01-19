@@ -48,6 +48,7 @@ const navigation: NavItem[] = [
       { label: "Production Entry", href: "/production" },
       { label: "Production Jobs", href: "/production-jobs" },
       { label: "Production Output", href: "/production-output" },
+      { label: "Damage Report", href: "/damage-report" },
     ],
   },
   { label: "Packing", href: "/packing", icon: PackageCheck },

@@ -116,6 +116,8 @@ exports.createProductionJob = async (req, res) => {
   const connection = await db.getConnection();
 
   try {
+    console.log('📦 Received production job data:', JSON.stringify(req.body, null, 2));
+    
     await connection.beginTransaction();
 
     const {
@@ -126,13 +128,19 @@ exports.createProductionJob = async (req, res) => {
       product_name,
       good_qty,
       damage_qty,
-      wastage_qty,
       materials_used,
       notes
     } = req.body;
 
+    // Convert to proper types
+    const machineIdInt = parseInt(machine_id);
+    const moldIdInt = parseInt(mold_id);
+    const operatorIdInt = operator_id ? parseInt(operator_id) : null;
+    const goodQtyInt = parseInt(good_qty) || 0;
+    const damageQtyInt = parseInt(damage_qty) || 0;
+
     // Validation
-    if (!job_date || !machine_id || !mold_id || !product_name || !good_qty) {
+    if (!job_date || !machineIdInt || !moldIdInt || !product_name || !goodQtyInt) {
       await connection.rollback();
       return res.status(400).json({
         success: false,
@@ -160,7 +168,7 @@ exports.createProductionJob = async (req, res) => {
     let finished_product_id = null;
     const [existingProduct] = await connection.query(
       'SELECT id FROM finished_products WHERE name = ? AND mold_id = ?',
-      [product_name, mold_id]
+      [product_name, moldIdInt]
     );
 
     if (existingProduct.length > 0) {
@@ -172,15 +180,50 @@ exports.createProductionJob = async (req, res) => {
          SET total_produced = total_produced + ?,
              available_stock = available_stock + ?
          WHERE id = ?`,
-        [good_qty, good_qty, finished_product_id]
+        [goodQtyInt, goodQtyInt, finished_product_id]
       );
     } else {
-      // Create new finished product
-      const [productResult] = await connection.query(
-        `INSERT INTO finished_products (name, mold_id, total_produced, available_stock)
-         VALUES (?, ?, ?, ?)`,
-        [product_name, mold_id, good_qty, good_qty]
+      // Check if product_code column exists
+      const [columns] = await connection.query(
+        `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS 
+         WHERE TABLE_SCHEMA = DATABASE() 
+         AND TABLE_NAME = 'finished_products' 
+         AND COLUMN_NAME = 'product_code'`
       );
+
+      const hasProductCode = columns.length > 0;
+      let product_code = null;
+
+      if (hasProductCode) {
+        // Generate product code
+        const [lastProduct] = await connection.query(
+          'SELECT product_code FROM finished_products WHERE product_code IS NOT NULL ORDER BY id DESC LIMIT 1'
+        );
+
+        let nextProdNumber = 1;
+        if (lastProduct.length > 0 && lastProduct[0].product_code) {
+          const match = lastProduct[0].product_code.match(/PRD-(\d+)/);
+          if (match) {
+            nextProdNumber = parseInt(match[1]) + 1;
+          }
+        }
+
+        product_code = `PRD-${String(nextProdNumber).padStart(4, '0')}`;
+      }
+
+      // Create new finished product
+      let insertQuery, insertParams;
+      if (hasProductCode) {
+        insertQuery = `INSERT INTO finished_products (name, product_code, mold_id, total_produced, available_stock)
+                       VALUES (?, ?, ?, ?, ?)`;
+        insertParams = [product_name, product_code, moldIdInt, goodQtyInt, goodQtyInt];
+      } else {
+        insertQuery = `INSERT INTO finished_products (name, mold_id, total_produced, available_stock)
+                       VALUES (?, ?, ?, ?)`;
+        insertParams = [product_name, moldIdInt, goodQtyInt, goodQtyInt];
+      }
+
+      const [productResult] = await connection.query(insertQuery, insertParams);
       finished_product_id = productResult.insertId;
     }
 
@@ -188,19 +231,18 @@ exports.createProductionJob = async (req, res) => {
     const [jobResult] = await connection.query(
       `INSERT INTO production_jobs 
        (job_number, job_date, machine_id, mold_id, operator_id, product_name, 
-        finished_product_id, good_qty, damage_qty, wastage_qty, notes, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        finished_product_id, good_qty, damage_qty, notes, created_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         job_number,
         job_date,
-        machine_id,
-        mold_id,
-        operator_id || null,
+        machineIdInt,
+        moldIdInt,
+        operatorIdInt,
         product_name,
         finished_product_id,
-        good_qty || 0,
-        damage_qty || 0,
-        wastage_qty || 0,
+        goodQtyInt,
+        damageQtyInt,
         notes || null,
         req.user.id
       ]
@@ -212,11 +254,14 @@ exports.createProductionJob = async (req, res) => {
     if (materials_used && materials_used.length > 0) {
       for (const material of materials_used) {
         if (material.material_id && material.quantity > 0) {
+          const materialIdInt = parseInt(material.material_id);
+          const quantityFloat = parseFloat(material.quantity);
+
           // Insert production material
           await connection.query(
             `INSERT INTO production_materials (production_job_id, material_id, quantity)
              VALUES (?, ?, ?)`,
-            [production_job_id, material.material_id, material.quantity]
+            [production_job_id, materialIdInt, quantityFloat]
           );
 
           // Reduce material stock (create OUT transaction)
@@ -224,7 +269,7 @@ exports.createProductionJob = async (req, res) => {
             `INSERT INTO material_transactions 
              (material_id, transaction_type, quantity, reference_type, reference_id, transaction_date, created_by)
              VALUES (?, 'OUT', ?, 'PRODUCTION', ?, ?, ?)`,
-            [material.material_id, material.quantity, production_job_id, job_date, req.user.id]
+            [materialIdInt, quantityFloat, production_job_id, job_date, req.user.id]
           );
         }
       }
@@ -233,13 +278,13 @@ exports.createProductionJob = async (req, res) => {
     // Update machine's today production
     await connection.query(
       'UPDATE machines SET today_production = today_production + ? WHERE id = ?',
-      [good_qty, machine_id]
+      [goodQtyInt, machineIdInt]
     );
 
     // Update mold's total produced
     await connection.query(
       'UPDATE molds SET total_produced = total_produced + ? WHERE id = ?',
-      [good_qty, mold_id]
+      [goodQtyInt, moldIdInt]
     );
 
     await connection.commit();
@@ -266,7 +311,8 @@ exports.createProductionJob = async (req, res) => {
     console.error('Create production job error:', error);
     res.status(500).json({
       success: false,
-      message: 'Error creating production job'
+      message: 'Error creating production job',
+      error: error.message
     });
   } finally {
     connection.release();
@@ -344,7 +390,7 @@ exports.getFinishedProducts = async (req, res) => {
     // Add product_code if it doesn't exist
     const productsWithCode = products.map(product => {
       if (!product.product_code) {
-        product.product_code = `FP-${String(product.id).padStart(4, '0')}`;
+        product.product_code = `PRD-${String(product.id).padStart(4, '0')}`;
       }
       return product;
     });
@@ -381,7 +427,9 @@ exports.createFinishedProduct = async (req, res) => {
     // Check if product_code column exists
     const [columns] = await db.query(
       `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS 
-       WHERE TABLE_NAME = 'finished_products' AND COLUMN_NAME = 'product_code'`
+       WHERE TABLE_SCHEMA = DATABASE()
+       AND TABLE_NAME = 'finished_products' 
+       AND COLUMN_NAME = 'product_code'`
     );
 
     const hasProductCode = columns.length > 0;
@@ -390,7 +438,7 @@ exports.createFinishedProduct = async (req, res) => {
     if (hasProductCode) {
       // Generate product code
       const [lastProduct] = await db.query(
-        'SELECT product_code FROM finished_products ORDER BY id DESC LIMIT 1'
+        'SELECT product_code FROM finished_products WHERE product_code IS NOT NULL ORDER BY id DESC LIMIT 1'
       );
 
       let nextNumber = 1;
@@ -429,7 +477,7 @@ exports.createFinishedProduct = async (req, res) => {
     // Add product_code to response if it doesn't exist in DB
     const responseData = newProduct[0];
     if (!hasProductCode && !responseData.product_code) {
-      responseData.product_code = `FP-${String(responseData.id).padStart(4, '0')}`;
+      responseData.product_code = `PRD-${String(responseData.id).padStart(4, '0')}`;
     }
 
     res.status(201).json({
@@ -464,7 +512,6 @@ exports.updateProductionJob = async (req, res) => {
       product_name,
       good_qty,
       damage_qty,
-      wastage_qty,
       notes
     } = req.body;
 
@@ -488,7 +535,7 @@ exports.updateProductionJob = async (req, res) => {
     await connection.query(
       `UPDATE production_jobs 
        SET job_date = ?, machine_id = ?, mold_id = ?, operator_id = ?,
-           product_name = ?, good_qty = ?, damage_qty = ?, wastage_qty = ?, notes = ?
+           product_name = ?, good_qty = ?, damage_qty = ?, notes = ?
        WHERE id = ?`,
       [
         job_date || oldJob.job_date,
@@ -498,7 +545,6 @@ exports.updateProductionJob = async (req, res) => {
         product_name || oldJob.product_name,
         good_qty !== undefined ? good_qty : oldJob.good_qty,
         damage_qty !== undefined ? damage_qty : oldJob.damage_qty,
-        wastage_qty !== undefined ? wastage_qty : oldJob.wastage_qty,
         notes !== undefined ? notes : oldJob.notes,
         req.params.id
       ]
@@ -618,5 +664,80 @@ exports.deleteProductionJob = async (req, res) => {
     });
   } finally {
     connection.release();
+  }
+};
+
+// @desc    Get damage report
+// @route   GET /api/production/damage-report
+// @access  Private
+exports.getDamageReport = async (req, res) => {
+  try {
+    const { start_date, end_date, product_name } = req.query;
+
+    let query = `
+      SELECT 
+        pj.id,
+        pj.job_number,
+        pj.job_date,
+        pj.product_name,
+        pj.good_qty,
+        pj.damage_qty,
+        pj.notes,
+        m.name as machine_name,
+        mo.name as mold_name,
+        o.name as operator_name,
+        ROUND((pj.damage_qty / (pj.good_qty + pj.damage_qty)) * 100, 2) as damage_percentage
+      FROM production_jobs pj
+      LEFT JOIN machines m ON pj.machine_id = m.id
+      LEFT JOIN molds mo ON pj.mold_id = mo.id
+      LEFT JOIN operators o ON pj.operator_id = o.id
+      WHERE pj.damage_qty > 0
+    `;
+
+    const params = [];
+
+    if (start_date) {
+      query += ' AND pj.job_date >= ?';
+      params.push(start_date);
+    }
+
+    if (end_date) {
+      query += ' AND pj.job_date <= ?';
+      params.push(end_date);
+    }
+
+    if (product_name) {
+      query += ' AND pj.product_name LIKE ?';
+      params.push(`%${product_name}%`);
+    }
+
+    query += ' ORDER BY pj.job_date DESC, pj.damage_qty DESC';
+
+    const [damages] = await db.query(query, params);
+
+    // Calculate summary
+    const totalDamage = damages.reduce((sum, item) => sum + item.damage_qty, 0);
+    const totalGood = damages.reduce((sum, item) => sum + item.good_qty, 0);
+    const overallDamagePercentage = totalGood + totalDamage > 0 
+      ? ((totalDamage / (totalGood + totalDamage)) * 100).toFixed(2) 
+      : 0;
+
+    res.status(200).json({
+      success: true,
+      count: damages.length,
+      summary: {
+        total_damage: totalDamage,
+        total_good: totalGood,
+        overall_damage_percentage: parseFloat(overallDamagePercentage)
+      },
+      data: damages
+    });
+
+  } catch (error) {
+    console.error('Get damage report error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Error fetching damage report'
+    });
   }
 };
