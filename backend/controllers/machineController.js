@@ -6,7 +6,7 @@ const db = require('../config/db');
 exports.getAllMachines = async (req, res) => {
   try {
     const { search, status } = req.query;
-    
+
     let query = 'SELECT * FROM machines WHERE 1=1';
     const params = [];
 
@@ -108,7 +108,7 @@ exports.createMachine = async (req, res) => {
     const [result] = await db.query(
       `INSERT INTO machines (name, code, status, created_by) 
        VALUES (?, ?, ?, ?)`,
-      [name, code, status || 'idle', req.user.id]
+      [name, code, status || 'active', req.user.id]
     );
 
     // Get the created machine
@@ -125,9 +125,16 @@ exports.createMachine = async (req, res) => {
 
   } catch (error) {
     console.error('Create machine error:', error);
+    console.error('Error details:', {
+      message: error.message,
+      code: error.code,
+      sqlMessage: error.sqlMessage,
+      sql: error.sql
+    });
     res.status(500).json({
       success: false,
-      message: 'Error creating machine'
+      message: 'Error creating machine',
+      error: process.env.NODE_ENV === 'development' ? error.message : undefined
     });
   }
 };
@@ -155,9 +162,9 @@ exports.updateMachine = async (req, res) => {
     // Update machine (code cannot be changed)
     await db.query(
       `UPDATE machines 
-       SET name = ?, status = ?, last_maintenance = ?
+       SET name = ?, status = ?
        WHERE id = ?`,
-      [name, status || 'idle', last_maintenance || null, req.params.id]
+      [name, status || 'active', req.params.id]
     );
 
     // Get updated machine
@@ -224,10 +231,10 @@ exports.updateMachineStatus = async (req, res) => {
   try {
     const { status } = req.body;
 
-    if (!['running', 'idle', 'maintenance'].includes(status)) {
+    if (!['active', 'inactive', 'maintenance'].includes(status)) {
       return res.status(400).json({
         success: false,
-        message: 'Invalid status. Must be: running, idle, or maintenance'
+        message: 'Invalid status. Must be: active, inactive, or maintenance'
       });
     }
 
@@ -305,8 +312,8 @@ exports.getMachineStats = async (req, res) => {
     // Machines by status
     const [statusCounts] = await db.query(`
       SELECT 
-        SUM(CASE WHEN status = 'running' THEN 1 ELSE 0 END) as running,
-        SUM(CASE WHEN status = 'idle' THEN 1 ELSE 0 END) as idle,
+        SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) as active,
+        SUM(CASE WHEN status = 'inactive' THEN 1 ELSE 0 END) as inactive,
         SUM(CASE WHEN status = 'maintenance' THEN 1 ELSE 0 END) as maintenance
       FROM machines
     `);
@@ -320,8 +327,8 @@ exports.getMachineStats = async (req, res) => {
       success: true,
       data: {
         total_machines: total[0].count,
-        running: statusCounts[0].running,
-        idle: statusCounts[0].idle,
+        active: statusCounts[0].active,
+        inactive: statusCounts[0].inactive,
         maintenance: statusCounts[0].maintenance,
         today_production: production[0].total || 0
       }

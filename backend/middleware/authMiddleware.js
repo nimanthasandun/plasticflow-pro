@@ -24,7 +24,7 @@ exports.protect = async (req, res, next) => {
 
       // Get user from database
       const [users] = await db.query(
-        'SELECT id, name, email, username, role FROM users WHERE id = ? AND active = true',
+        'SELECT id, name, email, username, role FROM users WHERE id = ?',
         [decoded.id]
       );
 

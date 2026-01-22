@@ -6,7 +6,7 @@ const db = require('../config/db');
 exports.getAllMolds = async (req, res) => {
   try {
     const { search } = req.query;
-    
+
     let query = 'SELECT * FROM molds WHERE 1=1';
     const params = [];
 
@@ -119,9 +119,16 @@ exports.createMold = async (req, res) => {
 
   } catch (error) {
     console.error('Create mold error:', error);
+    console.error('Error details:', {
+      message: error.message,
+      code: error.code,
+      sqlMessage: error.sqlMessage,
+      sql: error.sql
+    });
     res.status(500).json({
       success: false,
-      message: 'Error creating mold'
+      message: 'Error creating mold',
+      error: process.env.NODE_ENV === 'development' ? error.message : undefined
     });
   }
 };

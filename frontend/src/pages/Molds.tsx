@@ -358,7 +358,7 @@ export default function Molds() {
                   <Factory className="h-4 w-4 text-success" />
                   <span className="text-sm">
                     <span className="font-semibold text-foreground">
-                      {mold.total_produced.toLocaleString()}
+                      {(mold.total_produced || 0).toLocaleString()}
                     </span>{" "}
                     <span className="text-muted-foreground">units produced</span>
                   </span>

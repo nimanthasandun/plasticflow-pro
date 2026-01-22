@@ -1,12 +1,12 @@
 const express = require('express');
 const router = express.Router();
 const {
-  getAllSuppliers,
-  getSupplier,
-  createSupplier,
-  updateSupplier,
-  deleteSupplier,
-  getSupplierStats
+  getAllPartners,
+  getPartner,
+  createPartner,
+  updatePartner,
+  deletePartner,
+  getPartnerStats
 } = require('../controllers/supplierController');
 const { protect, authorize } = require('../middleware/authMiddleware');
 
@@ -14,16 +14,16 @@ const { protect, authorize } = require('../middleware/authMiddleware');
 router.use(protect);
 
 // Statistics route (must be before /:id)
-router.get('/stats', getSupplierStats);
+router.get('/stats', getPartnerStats);
 
 // CRUD routes
 router.route('/')
-  .get(getAllSuppliers)
-  .post(createSupplier);
+  .get(getAllPartners)
+  .post(createPartner);
 
 router.route('/:id')
-  .get(getSupplier)
-  .put(updateSupplier)
-  .delete(authorize('admin'), deleteSupplier);
+  .get(getPartner)
+  .put(updatePartner)
+  .delete(authorize('admin'), deletePartner);
 
 module.exports = router;

@@ -22,21 +22,33 @@ app.use(bodyParser.urlencoded({ extended: true }));
 
 // Import routes
 const authRoutes = require('./routes/authRoutes');
-const supplierRoutes = require('./routes/supplierRoutes');
 const materialRoutes = require('./routes/materialRoutes');
 const moldRoutes = require('./routes/moldRoutes');
 const machineRoutes = require('./routes/machineRoutes');
-const operatorRoutes = require('./routes/operatorRoutes');
 const productionRoutes = require('./routes/productionRoutes');
+const partnerRoutes = require('./routes/partnerRoutes');
+const packingRoutes = require('./routes/packingRoutes');
+const salesRoutes = require('./routes/salesRoutes');
+const accountsRoutes = require('./routes/accountsRoutes');
+const maintenanceRoutes = require('./routes/maintenanceRoutes');
+const reportsRoutes = require('./routes/reportsRoutes');
+const settingsRoutes = require('./routes/settingsRoutes');
+const operatorRoutes = require('./routes/operatorRoutes');
 
 // Use routes
 app.use('/api/auth', authRoutes);
-app.use('/api/suppliers', supplierRoutes);
 app.use('/api/materials', materialRoutes);
 app.use('/api/molds', moldRoutes);
 app.use('/api/machines', machineRoutes);
-app.use('/api/operators', operatorRoutes);
 app.use('/api/production', productionRoutes);
+app.use('/api/partners', partnerRoutes);
+app.use('/api/packing', packingRoutes);
+app.use('/api/sales', salesRoutes);
+app.use('/api/accounts', accountsRoutes);
+app.use('/api/maintenance', maintenanceRoutes);
+app.use('/api/reports', reportsRoutes);
+app.use('/api/settings', settingsRoutes);
+app.use('/api/operators', operatorRoutes);
 
 // Health check route
 app.get('/api/health', (req, res) => {

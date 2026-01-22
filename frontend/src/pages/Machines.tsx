@@ -25,7 +25,7 @@ interface Machine {
   id: number;
   name: string;
   code: string;
-  status: "running" | "idle" | "maintenance";
+  status: "active" | "inactive" | "maintenance";
   today_production: number;
   total_hours: number;
   last_maintenance: string | null;
@@ -34,14 +34,14 @@ interface Machine {
 const API_URL = "http://localhost:5000/api";
 
 const statusConfig = {
-  running: {
-    label: "Running",
+  active: {
+    label: "Active",
     icon: CircleDot,
     className: "status-badge-success",
     dotClass: "bg-success animate-pulse",
   },
-  idle: {
-    label: "Idle",
+  inactive: {
+    label: "Inactive",
     icon: Clock,
     className: "status-badge-warning",
     dotClass: "bg-warning",
@@ -66,7 +66,7 @@ export default function Machines() {
   // Form states
   const [formData, setFormData] = useState({
     name: "",
-    status: "idle" as "running" | "idle" | "maintenance",
+    status: "inactive" as "active" | "inactive" | "maintenance",
     last_maintenance: "",
   });
 
@@ -244,7 +244,7 @@ export default function Machines() {
   const resetForm = () => {
     setFormData({
       name: "",
-      status: "idle",
+      status: "inactive",
       last_maintenance: "",
     });
     setSelectedMachine(null);
@@ -303,7 +303,7 @@ export default function Machines() {
                 <Label>Status</Label>
                 <Select
                   value={formData.status}
-                  onValueChange={(value: "running" | "idle" | "maintenance") =>
+                  onValueChange={(value: "active" | "inactive" | "maintenance") =>
                     setFormData({ ...formData, status: value })
                   }
                 >
@@ -311,8 +311,8 @@ export default function Machines() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="running">Running</SelectItem>
-                    <SelectItem value="idle">Idle</SelectItem>
+                    <SelectItem value="active">Active</SelectItem>
+                    <SelectItem value="inactive">Inactive</SelectItem>
                     <SelectItem value="maintenance">Maintenance</SelectItem>
                   </SelectContent>
                 </Select>
@@ -365,7 +365,7 @@ export default function Machines() {
               <Label>Status</Label>
               <Select
                 value={formData.status}
-                onValueChange={(value: "running" | "idle" | "maintenance") =>
+                onValueChange={(value: "active" | "inactive" | "maintenance") =>
                   setFormData({ ...formData, status: value })
                 }
               >
@@ -373,8 +373,8 @@ export default function Machines() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="running">Running</SelectItem>
-                  <SelectItem value="idle">Idle</SelectItem>
+                  <SelectItem value="active">Active</SelectItem>
+                  <SelectItem value="inactive">Inactive</SelectItem>
                   <SelectItem value="maintenance">Maintenance</SelectItem>
                 </SelectContent>
               </Select>
@@ -429,21 +429,21 @@ export default function Machines() {
                     <div
                       className={cn(
                         "p-3 rounded-xl",
-                        machine.status === "running"
+                        machine.status === "active"
                           ? "bg-success/10"
-                          : machine.status === "idle"
-                          ? "bg-warning/10"
-                          : "bg-destructive/10"
+                          : machine.status === "inactive"
+                            ? "bg-warning/10"
+                            : "bg-destructive/10"
                       )}
                     >
                       <Activity
                         className={cn(
                           "h-6 w-6",
-                          machine.status === "running"
+                          machine.status === "active"
                             ? "text-success"
-                            : machine.status === "idle"
-                            ? "text-warning"
-                            : "text-destructive"
+                            : machine.status === "inactive"
+                              ? "text-warning"
+                              : "text-destructive"
                         )}
                       />
                     </div>
@@ -470,16 +470,16 @@ export default function Machines() {
                       </span>
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="running">
+                      <SelectItem value="active">
                         <span className="flex items-center gap-2">
                           <CircleDot className="h-4 w-4 text-success" />
-                          Running
+                          Active
                         </span>
                       </SelectItem>
-                      <SelectItem value="idle">
+                      <SelectItem value="inactive">
                         <span className="flex items-center gap-2">
                           <Clock className="h-4 w-4 text-warning" />
-                          Idle
+                          Inactive
                         </span>
                       </SelectItem>
                       <SelectItem value="maintenance">
@@ -496,12 +496,12 @@ export default function Machines() {
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Today's Output</span>
                     <span className="font-semibold">
-                      {machine.today_production.toLocaleString()} units
+                      {(machine.today_production || 0).toLocaleString()} units
                     </span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Total Hours</span>
-                    <span>{machine.total_hours.toLocaleString()} hrs</span>
+                    <span>{(machine.total_hours || 0).toLocaleString()} hrs</span>
                   </div>
                   {machine.last_maintenance && (
                     <div className="flex justify-between">

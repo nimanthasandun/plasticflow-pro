@@ -6,7 +6,7 @@ const db = require('../config/db');
 exports.getAllOperators = async (req, res) => {
   try {
     const { status } = req.query;
-    
+
     let query = 'SELECT * FROM operators WHERE 1=1';
     const params = [];
 
@@ -48,25 +48,25 @@ exports.createOperator = async (req, res) => {
       });
     }
 
-    // Generate employee code
+    // Generate operator code
     const [lastOperator] = await db.query(
-      'SELECT employee_code FROM operators ORDER BY id DESC LIMIT 1'
+      'SELECT operator_code FROM operators ORDER BY id DESC LIMIT 1'
     );
 
     let nextNumber = 1;
-    if (lastOperator.length > 0 && lastOperator[0].employee_code) {
-      const match = lastOperator[0].employee_code.match(/EMP-(\d+)/);
+    if (lastOperator.length > 0 && lastOperator[0].operator_code) {
+      const match = lastOperator[0].operator_code.match(/OP-(\d+)/);
       if (match) {
         nextNumber = parseInt(match[1]) + 1;
       }
     }
 
-    const employee_code = `EMP-${String(nextNumber).padStart(3, '0')}`;
+    const operator_code = `OP-${String(nextNumber).padStart(3, '0')}`;
 
     // Insert operator
     const [result] = await db.query(
-      'INSERT INTO operators (name, employee_code, phone) VALUES (?, ?, ?)',
-      [name, employee_code, phone || null]
+      'INSERT INTO operators (name, operator_code, phone, created_by) VALUES (?, ?, ?, ?)',
+      [name, operator_code, phone || null, req.user?.id || null]
     );
 
     const [newOperator] = await db.query(
@@ -82,9 +82,16 @@ exports.createOperator = async (req, res) => {
 
   } catch (error) {
     console.error('Create operator error:', error);
+    console.error('Error details:', {
+      message: error.message,
+      code: error.code,
+      sqlMessage: error.sqlMessage,
+      sql: error.sql
+    });
     res.status(500).json({
       success: false,
-      message: 'Error creating operator'
+      message: 'Error creating operator',
+      error: process.env.NODE_ENV === 'development' ? error.message : undefined
     });
   }
 };

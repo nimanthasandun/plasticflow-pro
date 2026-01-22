@@ -3,373 +3,444 @@ import { AppLayout } from "@/components/layout/AppLayout";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { Search, Download, Loader2, AlertTriangle } from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from "@/components/ui/select";
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from "@/components/ui/dialog";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from "@/components/ui/table";
+import { Recycle, Plus, Loader2, AlertTriangle } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useToast } from "@/hooks/use-toast";
+import { format } from "date-fns";
 
-interface DamageRecord {
-  id: number;
-  job_number: string;
-  job_date: string;
-  product_name: string;
-  good_qty: number;
-  damage_qty: number;
-  machine_name: string;
-  mold_name: string;
-  operator_name: string | null;
-  damage_percentage: number;
-  notes: string | null;
+interface DamageStock {
+    product_name: string;
+    total_damage_qty: number;
+    recycled_qty: number;
+    remaining_damage_qty: number;
 }
 
-interface DamageSummary {
-  total_damage: number;
-  total_good: number;
-  overall_damage_percentage: number;
+interface RecycleRecord {
+    id: number;
+    date: string;
+    product_name: string;
+    damage_qty_kg: number;
+    material_id: number;
+    material_name: string;
+    notes: string;
+    created_at: string;
 }
 
 const API_URL = "http://localhost:5000/api";
 
 export default function DamageReport() {
-  const [damages, setDamages] = useState<DamageRecord[]>([]);
-  const [summary, setSummary] = useState<DamageSummary | null>(null);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState(new Date().toISOString().split("T")[0]);
-  const [isLoading, setIsLoading] = useState(false);
+    const [damageStock, setDamageStock] = useState<DamageStock[]>([]);
+    const [recycleRecords, setRecycleRecords] = useState<RecycleRecord[]>([]);
+    const [isLoading, setIsLoading] = useState(false);
+    const [isDialogOpen, setIsDialogOpen] = useState(false);
+    const [isSaving, setIsSaving] = useState(false);
+    const { toast } = useToast();
 
-  useEffect(() => {
-    // Set start date to 30 days ago
-    const thirtyDaysAgo = new Date();
-    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-    setStartDate(thirtyDaysAgo.toISOString().split("T")[0]);
-  }, []);
+    // Form state
+    const [formData, setFormData] = useState({
+        date: new Date().toISOString().split("T")[0],
+        damage_qty_units: 0,
+        recycled_material_qty_kg: 0,
+    });
 
-  useEffect(() => {
-    if (startDate) {
-      fetchDamageReport();
-    }
-  }, [startDate, endDate]);
+    useEffect(() => {
+        fetchDamageStock();
+        fetchRecycleRecords();
+    }, []);
 
-  const fetchDamageReport = async () => {
-    setIsLoading(true);
-    try {
-      const token = localStorage.getItem("token");
-      const params = new URLSearchParams();
-      if (startDate) params.append("start_date", startDate);
-      if (endDate) params.append("end_date", endDate);
-      if (searchQuery) params.append("product_name", searchQuery);
-
-      const response = await fetch(
-        `${API_URL}/production/damage-report?${params.toString()}`,
-        {
-          headers: { Authorization: `Bearer ${token}` },
+    const fetchDamageStock = async () => {
+        setIsLoading(true);
+        try {
+            const token = localStorage.getItem("token");
+            const response = await fetch(`${API_URL}/production/damage-stock`, {
+                headers: { Authorization: `Bearer ${token}` },
+            });
+            const data = await response.json();
+            if (data.success) {
+                setDamageStock(data.data);
+            }
+        } catch (error) {
+            console.error("Fetch damage stock error:", error);
+        } finally {
+            setIsLoading(false);
         }
-      );
-      const data = await response.json();
-      if (data.success) {
-        setDamages(data.data);
-        setSummary(data.summary);
-      }
-    } catch (error) {
-      console.error("Fetch damage report error:", error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+    };
 
-  const handleSearch = () => {
-    fetchDamageReport();
-  };
+    const fetchRecycleRecords = async () => {
+        try {
+            const token = localStorage.getItem("token");
+            const response = await fetch(`${API_URL}/production/recycle-records`, {
+                headers: { Authorization: `Bearer ${token}` },
+            });
+            const data = await response.json();
+            if (data.success) {
+                setRecycleRecords(data.data);
+            }
+        } catch (error) {
+            console.error("Fetch recycle records error:", error);
+        }
+    };
 
-  const handleExport = () => {
-    const headers = [
-      "Job Number",
-      "Date",
-      "Product Name",
-      "Machine",
-      "Mold",
-      "Operator",
-      "Good Qty",
-      "Damage Qty",
-      "Damage %",
-      "Notes",
-    ];
-    const csvContent = [
-      headers.join(","),
-      ...damages.map((item) => [
-        item.job_number,
-        item.job_date,
-        `"${item.product_name}"`,
-        `"${item.machine_name}"`,
-        `"${item.mold_name}"`,
-        item.operator_name ? `"${item.operator_name}"` : '""',
-        item.good_qty,
-        item.damage_qty,
-        item.damage_percentage,
-        item.notes ? `"${item.notes}"` : '""',
-      ].join(","))
-    ].join("\n");
 
-    const blob = new Blob([csvContent], { type: "text/csv" });
-    const url = window.URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `damage-report-${startDate}-to-${endDate}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    window.URL.revokeObjectURL(url);
-  };
 
-  const filteredDamages = damages.filter(
-    (item) =>
-      item.product_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.job_number.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.machine_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.mold_name.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+    const handleSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
 
-  return (
-    <AppLayout
-      title="Damage Report"
-      subtitle="Analyze production damage and quality issues"
-    >
-      {/* Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-6">
-        <div className="stat-card">
-          <div className="flex items-center gap-3">
-            <div className="p-3 rounded-xl bg-destructive/10">
-              <AlertTriangle className="h-6 w-6 text-destructive" />
+        // Validate damage quantity doesn't exceed available
+        if (formData.damage_qty_units > totalRemaining) {
+            toast({
+                title: "Validation Error",
+                description: `Damage quantity cannot exceed available damage (${totalRemaining} units)`,
+                variant: "destructive",
+            });
+            return;
+        }
+
+        setIsSaving(true);
+
+        try {
+            const token = localStorage.getItem("token");
+            const response = await fetch(`${API_URL}/production/recycle-damage`, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    Authorization: `Bearer ${token}`,
+                },
+                body: JSON.stringify(formData),
+            });
+
+            const data = await response.json();
+
+            if (response.ok && data.success) {
+                toast({
+                    title: "Success",
+                    description: `${formData.damage_qty_units} units deducted, ${formData.recycled_material_qty_kg} kg added to raw materials`,
+                });
+                setIsDialogOpen(false);
+                resetForm();
+                fetchDamageStock();
+                fetchRecycleRecords();
+            } else {
+                toast({
+                    title: "Error",
+                    description: data.message || "Failed to record recycle",
+                    variant: "destructive",
+                });
+            }
+        } catch (error) {
+            console.error("Recycle damage error:", error);
+            toast({
+                title: "Error",
+                description: "Unable to record recycle. Please try again.",
+                variant: "destructive",
+            });
+        } finally {
+            setIsSaving(false);
+        }
+    };
+
+    const resetForm = () => {
+        setFormData({
+            date: new Date().toISOString().split("T")[0],
+            damage_qty_units: 0,
+            recycled_material_qty_kg: 0,
+        });
+    };
+
+    const totalDamageQty = damageStock.reduce(
+        (sum, item) => sum + (item.total_damage_qty || 0),
+        0
+    );
+    const totalRecycled = damageStock.reduce(
+        (sum, item) => sum + Number(item.recycled_qty || 0),
+        0
+    );
+    const totalRemaining = damageStock.reduce(
+        (sum, item) => sum + (item.remaining_damage_qty || 0),
+        0
+    );
+
+    return (
+        <AppLayout
+            title="Damage & Recycling Management"
+            subtitle="Convert damaged products back to raw materials"
+        >
+            <div className="space-y-6">
+                {/* Summary Cards */}
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+                    <Card>
+                        <CardHeader className="pb-3">
+                            <CardTitle className="text-sm font-medium text-muted-foreground">
+                                Total Damage (Units)
+                            </CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            <div className="text-2xl font-bold text-destructive">
+                                {totalDamageQty.toLocaleString()}
+                            </div>
+                        </CardContent>
+                    </Card>
+                    <Card>
+                        <CardHeader className="pb-3">
+                            <CardTitle className="text-sm font-medium text-muted-foreground">
+                                Recycled (kg)
+                            </CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            <div className="text-2xl font-bold text-success">
+                                {Number(totalRecycled || 0).toFixed(2)}
+                            </div>
+                        </CardContent>
+                    </Card>
+                    <Card>
+                        <CardHeader className="pb-3">
+                            <CardTitle className="text-sm font-medium text-muted-foreground">
+                                Remaining (Units)
+                            </CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            <div className="text-2xl font-bold text-warning">
+                                {totalRemaining.toLocaleString()}
+                            </div>
+                        </CardContent>
+                    </Card>
+                    <Card>
+                        <CardHeader className="pb-3">
+                            <CardTitle className="text-sm font-medium text-muted-foreground">
+                                Recycle Records
+                            </CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            <div className="text-2xl font-bold">{recycleRecords.length}</div>
+                        </CardContent>
+                    </Card>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    {/* Damage Stock */}
+                    <Card>
+                        <CardHeader>
+                            <div className="flex items-center justify-between">
+                                <CardTitle>Damage Stock by Product</CardTitle>
+                                <Button onClick={() => setIsDialogOpen(true)}>
+                                    <Recycle className="h-4 w-4 mr-2" />
+                                    Recycle Damage
+                                </Button>
+                            </div>
+                        </CardHeader>
+                        <CardContent>
+                            {isLoading ? (
+                                <div className="flex justify-center py-8">
+                                    <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                                </div>
+                            ) : (
+                                <div className="rounded-md border">
+                                    <Table>
+                                        <TableHeader>
+                                            <TableRow>
+                                                <TableHead>Product</TableHead>
+                                                <TableHead className="text-right">Total Damage</TableHead>
+                                                <TableHead className="text-right">Recycled</TableHead>
+                                                <TableHead className="text-right">Remaining</TableHead>
+                                            </TableRow>
+                                        </TableHeader>
+                                        <TableBody>
+                                            {damageStock.length === 0 ? (
+                                                <TableRow>
+                                                    <TableCell colSpan={4} className="text-center py-8 text-muted-foreground">
+                                                        No damage stock found
+                                                    </TableCell>
+                                                </TableRow>
+                                            ) : (
+                                                damageStock.map((item, index) => (
+                                                    <TableRow key={index}>
+                                                        <TableCell className="font-medium">
+                                                            {item.product_name}
+                                                        </TableCell>
+                                                        <TableCell className="text-right text-destructive font-semibold">
+                                                            {item.total_damage_qty.toLocaleString()}
+                                                        </TableCell>
+                                                        <TableCell className="text-right text-success">
+                                                            {Number(item.recycled_qty || 0).toFixed(2)} kg
+                                                        </TableCell>
+                                                        <TableCell className="text-right font-semibold">
+                                                            {item.remaining_damage_qty.toLocaleString()}
+                                                        </TableCell>
+                                                    </TableRow>
+                                                ))
+                                            )}
+                                        </TableBody>
+                                    </Table>
+                                </div>
+                            )}
+                        </CardContent>
+                    </Card>
+
+                    {/* Recent Recycle Records */}
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Recent Recycle Records</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            <div className="space-y-3 max-h-[400px] overflow-y-auto">
+                                {recycleRecords.length === 0 ? (
+                                    <p className="text-sm text-muted-foreground text-center py-8">
+                                        No recycle records yet
+                                    </p>
+                                ) : (
+                                    recycleRecords.slice(0, 10).map((record) => (
+                                        <div
+                                            key={record.id}
+                                            className="p-3 rounded-lg bg-muted/50 border border-border"
+                                        >
+                                            <div className="flex items-center justify-between mb-1">
+                                                <span className="text-sm font-medium text-primary">
+                                                    {format(new Date(record.date), "MMM dd, yyyy")}
+                                                </span>
+                                                <span className="text-sm font-bold text-success">
+                                                    {record.damage_qty_kg} kg
+                                                </span>
+                                            </div>
+                                            <p className="text-sm font-medium">{record.product_name}</p>
+                                            <p className="text-xs text-muted-foreground">
+                                                → {record.material_name}
+                                            </p>
+                                            {record.notes && (
+                                                <p className="text-xs text-muted-foreground italic mt-1">
+                                                    {record.notes}
+                                                </p>
+                                            )}
+                                        </div>
+                                    ))
+                                )}
+                            </div>
+                        </CardContent>
+                    </Card>
+                </div>
             </div>
-            <div>
-              <p className="text-sm font-medium text-muted-foreground">
-                Total Damage
-              </p>
-              <p className="stat-card-value text-destructive">
-                {summary?.total_damage.toLocaleString() || 0}
-              </p>
-            </div>
-          </div>
-        </div>
-        <div className="stat-card">
-          <p className="text-sm font-medium text-muted-foreground">
-            Total Good Production
-          </p>
-          <p className="stat-card-value mt-1 text-success">
-            {summary?.total_good.toLocaleString() || 0}
-          </p>
-        </div>
-        <div className="stat-card">
-          <p className="text-sm font-medium text-muted-foreground">
-            Damage Percentage
-          </p>
-          <p
-            className={cn(
-              "stat-card-value mt-1",
-              (summary?.overall_damage_percentage || 0) > 5
-                ? "text-destructive"
-                : (summary?.overall_damage_percentage || 0) > 2
-                ? "text-warning"
-                : "text-success"
-            )}
-          >
-            {summary?.overall_damage_percentage.toFixed(2) || "0.00"}%
-          </p>
-        </div>
-        <div className="stat-card">
-          <p className="text-sm font-medium text-muted-foreground">
-            Total Records
-          </p>
-          <p className="stat-card-value mt-1">{filteredDamages.length}</p>
-        </div>
-      </div>
 
-      {/* Filters */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
-        <div className="space-y-2">
-          <Label>Start Date</Label>
-          <Input
-            type="date"
-            value={startDate}
-            onChange={(e) => setStartDate(e.target.value)}
-          />
-        </div>
-        <div className="space-y-2">
-          <Label>End Date</Label>
-          <Input
-            type="date"
-            value={endDate}
-            onChange={(e) => setEndDate(e.target.value)}
-          />
-        </div>
-        <div className="space-y-2">
-          <Label>Search</Label>
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input
-              placeholder="Search..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-10"
-            />
-          </div>
-        </div>
-        <div className="space-y-2">
-          <Label className="invisible">Actions</Label>
-          <div className="flex gap-2">
-            <Button onClick={handleSearch} className="flex-1">
-              Apply Filters
-            </Button>
-            <Button variant="outline" onClick={handleExport}>
-              <Download className="h-4 w-4 mr-2" />
-              Export
-            </Button>
-          </div>
-        </div>
-      </div>
+            {/* Recycle Dialog */}
+            <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+                <DialogContent className="max-w-md">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2">
+                            <Recycle className="h-5 w-5 text-success" />
+                            Recycle Damaged Products
+                        </DialogTitle>
+                        <DialogDescription>
+                            Convert accumulated damage to recycled material stock
+                        </DialogDescription>
+                    </DialogHeader>
 
-      {/* Loading State */}
-      {isLoading && (
-        <div className="flex justify-center items-center py-12">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        </div>
-      )}
+                    {/* Available Damage Info */}
+                    <div className="rounded-lg bg-muted/50 border border-border p-3 mb-2">
+                        <div className="flex items-center justify-between">
+                            <span className="text-sm font-medium text-muted-foreground">
+                                Available Damage:
+                            </span>
+                            <span className="text-lg font-bold text-destructive">
+                                {totalRemaining.toLocaleString()} units
+                            </span>
+                        </div>
+                    </div>
 
-      {/* Damage Table */}
-      {!isLoading && (
-        <div className="bg-card rounded-lg border border-border overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Job Number</th>
-                  <th>Date</th>
-                  <th>Product Name</th>
-                  <th>Machine</th>
-                  <th>Mold</th>
-                  <th>Operator</th>
-                  <th>Good Qty</th>
-                  <th>Damage Qty</th>
-                  <th>Damage %</th>
-                  <th>Notes</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredDamages.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={10}
-                      className="text-center py-8 text-muted-foreground"
-                    >
-                      {damages.length === 0
-                        ? "No damage records found for the selected period."
-                        : "No records match your search criteria."}
-                    </td>
-                  </tr>
-                ) : (
-                  filteredDamages.map((item) => (
-                    <tr key={item.id}>
-                      <td className="font-mono font-medium text-primary">
-                        {item.job_number}
-                      </td>
-                      <td className="text-muted-foreground">
-                        {new Date(item.job_date).toLocaleDateString('en-GB')}
-                      </td>
-                      <td className="font-medium">{item.product_name}</td>
-                      <td className="text-muted-foreground">
-                        {item.machine_name}
-                      </td>
-                      <td className="text-muted-foreground">{item.mold_name}</td>
-                      <td className="text-muted-foreground">
-                        {item.operator_name || "N/A"}
-                      </td>
-                      <td className="font-semibold text-success">
-                        {item.good_qty.toLocaleString()}
-                      </td>
-                      <td className="font-semibold text-destructive">
-                        {item.damage_qty.toLocaleString()}
-                      </td>
-                      <td>
-                        <span
-                          className={cn(
-                            "font-bold",
-                            item.damage_percentage > 5
-                              ? "text-destructive"
-                              : item.damage_percentage > 2
-                              ? "text-warning"
-                              : "text-success"
-                          )}
-                        >
-                          {item.damage_percentage.toFixed(2)}%
-                        </span>
-                      </td>
-                      <td className="text-muted-foreground text-sm max-w-xs truncate">
-                        {item.notes || "-"}
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
+                    <form onSubmit={handleSubmit} className="space-y-4">
+                        <div className="space-y-2">
+                            <Label>Date *</Label>
+                            <Input
+                                type="date"
+                                value={formData.date}
+                                onChange={(e) =>
+                                    setFormData({ ...formData, date: e.target.value })
+                                }
+                                required
+                            />
+                        </div>
 
-      {/* Quality Insights */}
-      {!isLoading && filteredDamages.length > 0 && (
-        <div className="mt-6 grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="stat-card">
-            <h3 className="font-semibold text-foreground mb-4">Quality Benchmark</h3>
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-muted-foreground">Excellent (0-1%)</span>
-                <span className="text-success font-medium">Target</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-muted-foreground">Good (1-2%)</span>
-                <span className="text-success font-medium">Acceptable</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-muted-foreground">Fair (2-5%)</span>
-                <span className="text-warning font-medium">Needs Attention</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-muted-foreground">Poor (5%+)</span>
-                <span className="text-destructive font-medium">Critical</span>
-              </div>
-            </div>
-          </div>
+                        <div className="space-y-2">
+                            <Label>Damage Quantity (Units) *</Label>
+                            <Input
+                                type="number"
+                                step="1"
+                                min="1"
+                                max={totalRemaining}
+                                placeholder="0"
+                                value={formData.damage_qty_units || ""}
+                                onChange={(e) =>
+                                    setFormData({
+                                        ...formData,
+                                        damage_qty_units: parseInt(e.target.value) || 0,
+                                    })
+                                }
+                                required
+                            />
+                            <p className="text-xs text-muted-foreground">
+                                Number of damaged units to deduct from damage stock (Max: {totalRemaining.toLocaleString()})
+                            </p>
+                        </div>
 
-          <div className="stat-card">
-            <h3 className="font-semibold text-foreground mb-4">Current Status</h3>
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-muted-foreground">Your Damage Rate</span>
-                <span
-                  className={cn(
-                    "text-2xl font-bold",
-                    (summary?.overall_damage_percentage || 0) > 5
-                      ? "text-destructive"
-                      : (summary?.overall_damage_percentage || 0) > 2
-                      ? "text-warning"
-                      : "text-success"
-                  )}
-                >
-                  {summary?.overall_damage_percentage.toFixed(2)}%
-                </span>
-              </div>
-              <p className="text-sm text-muted-foreground">
-                {(summary?.overall_damage_percentage || 0) > 5
-                  ? "⚠️ Critical: Immediate action required. Review machine settings, operator training, and material quality."
-                  : (summary?.overall_damage_percentage || 0) > 2
-                  ? "⚡ Fair: Monitor closely. Consider preventive measures."
-                  : (summary?.overall_damage_percentage || 0) > 1
-                  ? "✓ Good: Within acceptable range. Continue monitoring."
-                  : "★ Excellent: Quality is optimal!"}
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
-    </AppLayout>
-  );
+                        <div className="space-y-2">
+                            <Label>Recycled Material Quantity (kg) *</Label>
+                            <Input
+                                type="number"
+                                step="0.01"
+                                placeholder="0.00"
+                                value={formData.recycled_material_qty_kg || ""}
+                                onChange={(e) =>
+                                    setFormData({
+                                        ...formData,
+                                        recycled_material_qty_kg: parseFloat(e.target.value) || 0,
+                                    })
+                                }
+                                required
+                            />
+                            <p className="text-xs text-muted-foreground">
+                                Weight of recycled material to add to raw materials
+                            </p>
+                        </div>
+
+                        <DialogFooter>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => setIsDialogOpen(false)}
+                            >
+                                Cancel
+                            </Button>
+                            <Button type="submit" disabled={isSaving}>
+                                {isSaving && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                                <Recycle className="h-4 w-4 mr-2" />
+                                Recycle to Materials
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+        </AppLayout>
+    );
 }

@@ -36,10 +36,10 @@ export default function Login() {
         // Store token and user data
         localStorage.setItem('token', data.token);
         localStorage.setItem('user', JSON.stringify(data.user));
-        
+
         // Update auth context
         login(username, password);
-        
+
         // Navigate to dashboard
         navigate("/");
       } else {

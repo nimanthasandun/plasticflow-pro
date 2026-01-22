@@ -3,6 +3,7 @@ import { AppLayout } from "@/components/layout/AppLayout";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -15,8 +16,10 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogDescription,
+  DialogFooter,
 } from "@/components/ui/dialog";
-import { Search, Filter, Download, Loader2, Settings } from "lucide-react";
+import { Search, Filter, Download, Loader2, Settings, PackageCheck, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 
@@ -29,6 +32,29 @@ interface StockItem {
   current_stock: number;
   reorder_level: number;
   last_purchase_price: number | null;
+}
+
+interface FinishedProduct {
+  id: number;
+  product_code: string;
+  name: string;
+  available_stock: number;
+}
+
+interface ProductionOutput {
+  id: number;
+  date: string;
+  packing_material_id: number;
+  packing_material_name: string;
+  packing_material_code: string;
+  product_id: number;
+  product_name: string;
+  product_code: string;
+  product_quantity: number;
+  cost: number;
+  notes: string;
+  created_by_name: string;
+  created_at: string;
 }
 
 const API_URL = "http://localhost:5000/api";
@@ -50,6 +76,20 @@ export default function Stock() {
   const [selectedItem, setSelectedItem] = useState<StockItem | null>(null);
   const [newReorderLevel, setNewReorderLevel] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
+
+  // Production output state
+  const [isProductionOutputOpen, setIsProductionOutputOpen] = useState(false);
+  const [finishedProducts, setFinishedProducts] = useState<FinishedProduct[]>([]);
+  const [productionOutputs, setProductionOutputs] = useState<ProductionOutput[]>([]);
+  const [productionForm, setProductionForm] = useState({
+    date: new Date().toISOString().split("T")[0],
+    packing_material_id: "",
+    product_id: "",
+    product_quantity: 0,
+    cost: 0,
+    notes: "",
+  });
+
   const { toast } = useToast();
 
   // Fetch stock items
@@ -82,6 +122,8 @@ export default function Stock() {
 
   useEffect(() => {
     fetchStock();
+    fetchFinishedProducts();
+    fetchProductionOutputs();
   }, [typeFilter]);
 
   // Open reorder level dialog
@@ -144,6 +186,114 @@ export default function Stock() {
       setIsSaving(false);
     }
   };
+
+  // Fetch finished products
+  const fetchFinishedProducts = async () => {
+    try {
+      const token = localStorage.getItem("token");
+      const response = await fetch(`${API_URL}/packing/finished-products`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await response.json();
+      if (data.success) {
+        setFinishedProducts(data.data);
+      }
+    } catch (error) {
+      console.error("Fetch finished products error:", error);
+    }
+  };
+
+  // Fetch production outputs
+  const fetchProductionOutputs = async () => {
+    try {
+      const token = localStorage.getItem("token");
+      const response = await fetch(`${API_URL}/packing/production-outputs`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await response.json();
+      if (data.success) {
+        setProductionOutputs(data.data);
+      }
+    } catch (error) {
+      console.error("Fetch production outputs error:", error);
+    }
+  };
+
+  // Handle production output submission
+  const handleProductionOutputSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (!productionForm.packing_material_id || !productionForm.product_id ||
+      productionForm.product_quantity <= 0 || productionForm.cost <= 0) {
+      toast({
+        title: "Validation Error",
+        description: "Please fill all required fields with valid values",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setIsSaving(true);
+
+    try {
+      const token = localStorage.getItem("token");
+      const response = await fetch(`${API_URL}/packing/production-outputs`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          date: productionForm.date,
+          packing_material_id: parseInt(productionForm.packing_material_id),
+          product_id: parseInt(productionForm.product_id),
+          product_quantity: productionForm.product_quantity,
+          cost: productionForm.cost,
+          notes: productionForm.notes,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (data.success) {
+        toast({
+          title: "Success",
+          description: "Production output recorded successfully",
+        });
+        setIsProductionOutputOpen(false);
+        resetProductionForm();
+        fetchStock(); // Refresh to show updated stock
+        fetchProductionOutputs();
+      } else {
+        toast({
+          title: "Error",
+          description: data.message || "Failed to record production output",
+          variant: "destructive",
+        });
+      }
+    } catch (error) {
+      console.error("Create production output error:", error);
+      toast({
+        title: "Error",
+        description: "Unable to record production output",
+        variant: "destructive",
+      });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const resetProductionForm = () => {
+    setProductionForm({
+      date: new Date().toISOString().split("T")[0],
+      packing_material_id: "",
+      product_id: "",
+      product_quantity: 0,
+      cost: 0,
+      notes: "",
+    });
+  };
+
 
   // Filter stock items
   const filteredStock = stockItems.filter((item) => {
@@ -216,6 +366,10 @@ export default function Stock() {
         <Button variant="outline">
           <Download className="h-4 w-4 mr-2" />
           Export
+        </Button>
+        <Button onClick={() => setIsProductionOutputOpen(true)}>
+          <Plus className="h-4 w-4 mr-2" />
+          Record Production Output
         </Button>
       </div>
 
@@ -315,10 +469,10 @@ export default function Stock() {
                         <span
                           className={cn(
                             "status-badge",
-                            typeLabels[item.type].className
+                            typeLabels[item.type as keyof typeof typeLabels]?.className || "bg-muted text-muted-foreground"
                           )}
                         >
-                          {typeLabels[item.type].label}
+                          {typeLabels[item.type as keyof typeof typeLabels]?.label || item.type}
                         </span>
                       </td>
                       <td>
@@ -379,6 +533,152 @@ export default function Stock() {
           <p className="text-muted-foreground">No stock items found</p>
         </div>
       )}
+
+      {/* Production Output Dialog */}
+      <Dialog open={isProductionOutputOpen} onOpenChange={setIsProductionOutputOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <PackageCheck className="h-5 w-5 text-primary" />
+              Record Production Output
+            </DialogTitle>
+            <DialogDescription>
+              Record production cost from packing materials
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleProductionOutputSubmit} className="space-y-4">
+            <div className="space-y-2">
+              <Label>Date *</Label>
+              <Input
+                type="date"
+                value={productionForm.date}
+                onChange={(e) =>
+                  setProductionForm({ ...productionForm, date: e.target.value })
+                }
+                required
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label>Packing Material *</Label>
+              <Select
+                value={productionForm.packing_material_id}
+                onValueChange={(value) =>
+                  setProductionForm({ ...productionForm, packing_material_id: value })
+                }
+                required
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Select packing material" />
+                </SelectTrigger>
+                <SelectContent>
+                  {stockItems
+                    .filter((item) => item.type === "packing")
+                    .map((material) => (
+                      <SelectItem key={material.id} value={material.id.toString()}>
+                        {material.name} ({material.code}) - Stock: {material.current_stock} {material.unit}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                Select which packing material to deduct from
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Product Name *</Label>
+              <Select
+                value={productionForm.product_id}
+                onValueChange={(value) =>
+                  setProductionForm({ ...productionForm, product_id: value })
+                }
+                required
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Select product" />
+                </SelectTrigger>
+                <SelectContent>
+                  {finishedProducts.map((product) => (
+                    <SelectItem key={product.id} value={product.id.toString()}>
+                      {product.name} ({product.product_code})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Product Quantity *</Label>
+              <Input
+                type="number"
+                placeholder="0"
+                value={productionForm.product_quantity || ""}
+                onChange={(e) =>
+                  setProductionForm({
+                    ...productionForm,
+                    product_quantity: parseInt(e.target.value) || 0,
+                  })
+                }
+                required
+                min="1"
+              />
+              <p className="text-xs text-muted-foreground">
+                Quantity of product produced
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Cost *</Label>
+              <Input
+                type="number"
+                step="0.01"
+                placeholder="0.00"
+                value={productionForm.cost || ""}
+                onChange={(e) =>
+                  setProductionForm({
+                    ...productionForm,
+                    cost: parseFloat(e.target.value) || 0,
+                  })
+                }
+                required
+                min="0.01"
+              />
+              <p className="text-xs text-muted-foreground">
+                Production cost amount (will be deducted from packing material stock)
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Notes</Label>
+              <Textarea
+                placeholder="e.g., Production batch notes..."
+                value={productionForm.notes}
+                onChange={(e) =>
+                  setProductionForm({ ...productionForm, notes: e.target.value })
+                }
+                rows={3}
+              />
+            </div>
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsProductionOutputOpen(false)}
+                disabled={isSaving}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={isSaving}>
+                {isSaving && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                <PackageCheck className="h-4 w-4 mr-2" />
+                Record Output
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </AppLayout>
   );
 }

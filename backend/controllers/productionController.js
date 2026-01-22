@@ -117,7 +117,7 @@ exports.createProductionJob = async (req, res) => {
 
   try {
     console.log('📦 Received production job data:', JSON.stringify(req.body, null, 2));
-    
+
     await connection.beginTransaction();
 
     const {
@@ -139,8 +139,31 @@ exports.createProductionJob = async (req, res) => {
     const goodQtyInt = parseInt(good_qty) || 0;
     const damageQtyInt = parseInt(damage_qty) || 0;
 
+    // Check if product_name is actually a product_id (numeric string)
+    let actualProductName = product_name;
+    let finished_product_id = null;
+
+    if (product_name && !isNaN(product_name)) {
+      // It's a product ID, look up the product
+      const [existingProduct] = await connection.query(
+        'SELECT id, name FROM finished_products WHERE id = ?',
+        [parseInt(product_name)]
+      );
+
+      if (existingProduct.length > 0) {
+        actualProductName = existingProduct[0].name;
+        finished_product_id = existingProduct[0].id;
+      } else {
+        await connection.rollback();
+        return res.status(400).json({
+          success: false,
+          message: 'Selected product not found'
+        });
+      }
+    }
+
     // Validation
-    if (!job_date || !machineIdInt || !moldIdInt || !product_name || !goodQtyInt) {
+    if (!job_date || !machineIdInt || !moldIdInt || !actualProductName || !goodQtyInt) {
       await connection.rollback();
       return res.status(400).json({
         success: false,
@@ -164,17 +187,70 @@ exports.createProductionJob = async (req, res) => {
     const year = new Date().getFullYear();
     const job_number = `JOB-${year}-${String(nextNumber).padStart(4, '0')}`;
 
-    // Check or create finished product
-    let finished_product_id = null;
-    const [existingProduct] = await connection.query(
-      'SELECT id FROM finished_products WHERE name = ? AND mold_id = ?',
-      [product_name, moldIdInt]
-    );
+    // Check or create finished product (only if we don't already have one)
+    if (!finished_product_id) {
+      const [existingProduct] = await connection.query(
+        'SELECT id FROM finished_products WHERE name = ? AND mold_id = ?',
+        [actualProductName, moldIdInt]
+      );
 
-    if (existingProduct.length > 0) {
-      finished_product_id = existingProduct[0].id;
+      if (existingProduct.length > 0) {
+        finished_product_id = existingProduct[0].id;
 
-      // Update finished product stock
+        // Update finished product stock
+        await connection.query(
+          `UPDATE finished_products 
+         SET total_produced = total_produced + ?,
+             available_stock = available_stock + ?
+         WHERE id = ?`,
+          [goodQtyInt, goodQtyInt, finished_product_id]
+        );
+      } else {
+        // Check if product_code column exists
+        const [columns] = await connection.query(
+          `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS 
+         WHERE TABLE_SCHEMA = DATABASE() 
+         AND TABLE_NAME = 'finished_products' 
+         AND COLUMN_NAME = 'product_code'`
+        );
+
+        const hasProductCode = columns.length > 0;
+        let product_code = null;
+
+        if (hasProductCode) {
+          // Generate product code
+          const [lastProduct] = await connection.query(
+            'SELECT product_code FROM finished_products WHERE product_code IS NOT NULL ORDER BY id DESC LIMIT 1'
+          );
+
+          let nextProdNumber = 1;
+          if (lastProduct.length > 0 && lastProduct[0].product_code) {
+            const match = lastProduct[0].product_code.match(/PRD-(\d+)/);
+            if (match) {
+              nextProdNumber = parseInt(match[1]) + 1;
+            }
+          }
+
+          product_code = `PRD-${String(nextProdNumber).padStart(4, '0')}`;
+        }
+
+        // Create new finished product
+        let insertQuery, insertParams;
+        if (hasProductCode) {
+          insertQuery = `INSERT INTO finished_products (name, product_code, mold_id, total_produced, available_stock)
+                       VALUES (?, ?, ?, ?, ?)`;
+          insertParams = [actualProductName, product_code, moldIdInt, goodQtyInt, goodQtyInt];
+        } else {
+          insertQuery = `INSERT INTO finished_products (name, mold_id, total_produced, available_stock)
+                       VALUES (?, ?, ?, ?)`;
+          insertParams = [actualProductName, moldIdInt, goodQtyInt, goodQtyInt];
+        }
+
+        const [productResult] = await connection.query(insertQuery, insertParams);
+        finished_product_id = productResult.insertId;
+      }
+    } else {
+      // We already have the product, just update stock
       await connection.query(
         `UPDATE finished_products 
          SET total_produced = total_produced + ?,
@@ -182,49 +258,6 @@ exports.createProductionJob = async (req, res) => {
          WHERE id = ?`,
         [goodQtyInt, goodQtyInt, finished_product_id]
       );
-    } else {
-      // Check if product_code column exists
-      const [columns] = await connection.query(
-        `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS 
-         WHERE TABLE_SCHEMA = DATABASE() 
-         AND TABLE_NAME = 'finished_products' 
-         AND COLUMN_NAME = 'product_code'`
-      );
-
-      const hasProductCode = columns.length > 0;
-      let product_code = null;
-
-      if (hasProductCode) {
-        // Generate product code
-        const [lastProduct] = await connection.query(
-          'SELECT product_code FROM finished_products WHERE product_code IS NOT NULL ORDER BY id DESC LIMIT 1'
-        );
-
-        let nextProdNumber = 1;
-        if (lastProduct.length > 0 && lastProduct[0].product_code) {
-          const match = lastProduct[0].product_code.match(/PRD-(\d+)/);
-          if (match) {
-            nextProdNumber = parseInt(match[1]) + 1;
-          }
-        }
-
-        product_code = `PRD-${String(nextProdNumber).padStart(4, '0')}`;
-      }
-
-      // Create new finished product
-      let insertQuery, insertParams;
-      if (hasProductCode) {
-        insertQuery = `INSERT INTO finished_products (name, product_code, mold_id, total_produced, available_stock)
-                       VALUES (?, ?, ?, ?, ?)`;
-        insertParams = [product_name, product_code, moldIdInt, goodQtyInt, goodQtyInt];
-      } else {
-        insertQuery = `INSERT INTO finished_products (name, mold_id, total_produced, available_stock)
-                       VALUES (?, ?, ?, ?)`;
-        insertParams = [product_name, moldIdInt, goodQtyInt, goodQtyInt];
-      }
-
-      const [productResult] = await connection.query(insertQuery, insertParams);
-      finished_product_id = productResult.insertId;
     }
 
     // Insert production job
@@ -239,12 +272,12 @@ exports.createProductionJob = async (req, res) => {
         machineIdInt,
         moldIdInt,
         operatorIdInt,
-        product_name,
+        actualProductName,
         finished_product_id,
         goodQtyInt,
         damageQtyInt,
         notes || null,
-        req.user.id
+        req.user?.id || null
       ]
     );
 
@@ -269,7 +302,7 @@ exports.createProductionJob = async (req, res) => {
             `INSERT INTO material_transactions 
              (material_id, transaction_type, quantity, reference_type, reference_id, transaction_date, created_by)
              VALUES (?, 'OUT', ?, 'PRODUCTION', ?, ?, ?)`,
-            [materialIdInt, quantityFloat, production_job_id, job_date, req.user.id]
+            [materialIdInt, quantityFloat, production_job_id, job_date, req.user?.id || null]
           );
         }
       }
@@ -718,8 +751,8 @@ exports.getDamageReport = async (req, res) => {
     // Calculate summary
     const totalDamage = damages.reduce((sum, item) => sum + item.damage_qty, 0);
     const totalGood = damages.reduce((sum, item) => sum + item.good_qty, 0);
-    const overallDamagePercentage = totalGood + totalDamage > 0 
-      ? ((totalDamage / (totalGood + totalDamage)) * 100).toFixed(2) 
+    const overallDamagePercentage = totalGood + totalDamage > 0
+      ? ((totalDamage / (totalGood + totalDamage)) * 100).toFixed(2)
       : 0;
 
     res.status(200).json({
@@ -739,5 +772,379 @@ exports.getDamageReport = async (req, res) => {
       success: false,
       message: 'Error fetching damage report'
     });
+  }
+};
+
+// @desc    Get damage stock aggregated (total across all products)
+// @route   GET /api/production/damage-stock
+// @access  Private
+exports.getDamageStock = async (req, res) => {
+  try {
+    // Get total damage across all products
+    const [totalDamage] = await db.query(`
+      SELECT 
+        SUM(pj.damage_qty) as total_damage_qty
+      FROM production_jobs pj
+      WHERE pj.damage_qty > 0
+    `);
+
+    // Get total recycled
+    const [totalRecycled] = await db.query(`
+      SELECT 
+        COALESCE(SUM(damage_qty_kg), 0) as recycled_qty,
+        COALESCE(SUM(damage_qty_units), 0) as recycled_units
+      FROM recycle_records
+    `);
+
+    const total = totalDamage[0]?.total_damage_qty || 0;
+    const recycled_kg = totalRecycled[0]?.recycled_qty || 0;
+    const recycled_units = totalRecycled[0]?.recycled_units || 0;
+    const remaining = total - recycled_units;
+
+    const damageStock = [{
+      product_name: 'All Products',
+      total_damage_qty: total,
+      recycled_qty: recycled_kg,
+      remaining_damage_qty: remaining
+    }];
+
+    res.status(200).json({
+      success: true,
+      count: damageStock.length,
+      data: damageStock
+    });
+
+  } catch (error) {
+    console.error('Get damage stock error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Error fetching damage stock'
+    });
+  }
+};
+
+// @desc    Get recycle records
+// @route   GET /api/production/recycle-records
+// @access  Private
+exports.getRecycleRecords = async (req, res) => {
+  try {
+    const [records] = await db.query(`
+      SELECT 
+        rr.*,
+        m.name as material_name,
+        m.code as material_code
+      FROM recycle_records rr
+      LEFT JOIN materials m ON rr.material_id = m.id
+      ORDER BY rr.date DESC, rr.created_at DESC
+      LIMIT 50
+    `);
+
+    res.status(200).json({
+      success: true,
+      count: records.length,
+      data: records
+    });
+
+  } catch (error) {
+    console.error('Get recycle records error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Error fetching recycle records'
+    });
+  }
+};
+
+// @desc    Recycle damaged products to raw materials
+// @route   POST /api/production/recycle-damage
+// @access  Private
+exports.recycleDamage = async (req, res) => {
+  const connection = await db.getConnection();
+
+  try {
+    await connection.beginTransaction();
+
+    const {
+      date,
+      damage_qty_units,
+      recycled_material_qty_kg
+    } = req.body;
+
+    // Validation
+    if (!date || !damage_qty_units || !recycled_material_qty_kg) {
+      await connection.rollback();
+      return res.status(400).json({
+        success: false,
+        message: 'Required fields: date, damage_qty_units, recycled_material_qty_kg'
+      });
+    }
+
+    const damageQtyUnits = parseInt(damage_qty_units);
+    const recycledQtyKg = parseFloat(recycled_material_qty_kg);
+
+    if (damageQtyUnits <= 0) {
+      await connection.rollback();
+      return res.status(400).json({
+        success: false,
+        message: 'Damage quantity must be greater than 0'
+      });
+    }
+
+    if (recycledQtyKg <= 0) {
+      await connection.rollback();
+      return res.status(400).json({
+        success: false,
+        message: 'Recycled material quantity must be greater than 0'
+      });
+    }
+
+    // Check total available damage stock
+    const [totalDamage] = await connection.query(`
+      SELECT SUM(pj.damage_qty) as total_damage
+      FROM production_jobs pj
+      WHERE pj.damage_qty > 0
+    `);
+
+    const [totalRecycled] = await connection.query(`
+      SELECT COALESCE(SUM(damage_qty_units), 0) as recycled_units
+      FROM recycle_records
+    `);
+
+    const availableDamage = (totalDamage[0]?.total_damage || 0) - (totalRecycled[0]?.recycled_units || 0);
+
+    if (damageQtyUnits > availableDamage) {
+      await connection.rollback();
+      return res.status(400).json({
+        success: false,
+        message: `Insufficient damage stock. Available: ${availableDamage} units`
+      });
+    }
+
+    // Find or create 'Recycle Material' in materials table
+    // Use INSERT IGNORE to handle duplicates gracefully
+    await connection.query(`
+      INSERT IGNORE INTO materials (code, name, unit, reorder_level)
+      VALUES ('RECYCLE', 'Recycle Material', 'kg', 0)
+    `);
+
+    // Now fetch the material ID (whether it was just created or already existed)
+    const [recycleMaterial] = await connection.query(`
+      SELECT id FROM materials WHERE code = 'RECYCLE' LIMIT 1
+    `);
+
+    if (!recycleMaterial || recycleMaterial.length === 0) {
+      throw new Error('Failed to create or find RECYCLE material');
+    }
+
+    const materialId = recycleMaterial[0].id;
+
+    // Insert recycle record
+    const [recycleResult] = await connection.query(`
+      INSERT INTO recycle_records 
+      (date, product_name, damage_qty_kg, damage_qty_units, material_id, created_by)
+      VALUES (?, 'Mixed Products', ?, ?, ?, ?)
+    `, [date, recycledQtyKg, damageQtyUnits, materialId, req.user.id]);
+
+    // Add to raw material stock (create IN transaction) - use recycled_material_qty_kg
+    await connection.query(`
+      INSERT INTO material_transactions 
+      (material_id, transaction_type, quantity, reference_type, reference_id, transaction_date, created_by)
+      VALUES (?, 'IN', ?, 'RECYCLE', ?, ?, ?)
+    `, [materialId, recycledQtyKg, recycleResult.insertId, date, req.user.id]);
+
+    await connection.commit();
+
+    // Get the created record with material details
+    const [newRecord] = await connection.query(`
+      SELECT 
+        rr.*,
+        m.name as material_name,
+        m.code as material_code
+      FROM recycle_records rr
+      LEFT JOIN materials m ON rr.material_id = m.id
+      WHERE rr.id = ?
+    `, [recycleResult.insertId]);
+
+    res.status(201).json({
+      success: true,
+      message: 'Damage recycled successfully',
+      data: newRecord[0]
+    });
+
+  } catch (error) {
+    await connection.rollback();
+    console.error('=== Recycle damage error ===');
+    console.error('Error message:', error.message);
+    console.error('Error stack:', error.stack);
+    console.error('Request body:', req.body);
+    res.status(500).json({
+      success: false,
+      message: 'Error recycling damage',
+      error: error.message
+    });
+  } finally {
+    connection.release();
+  }
+};
+// @desc    Assemble products (combine multiple products into one)
+// @route   POST /api/production/assemble-products
+// @access  Private
+exports.assembleProducts = async (req, res) => {
+  const connection = await db.getConnection();
+
+  try {
+    await connection.beginTransaction();
+
+    const { assembly_date, new_product_name, quantity_to_assemble, components, notes } = req.body;
+
+    // Validation
+    if (!assembly_date || !new_product_name || !quantity_to_assemble || !components || components.length === 0) {
+      await connection.rollback();
+      return res.status(400).json({
+        success: false,
+        message: 'Required fields: assembly_date, new_product_name, quantity_to_assemble, components'
+      });
+    }
+
+    const quantityInt = parseInt(quantity_to_assemble);
+    if (quantityInt <= 0) {
+      await connection.rollback();
+      return res.status(400).json({
+        success: false,
+        message: 'Quantity to assemble must be greater than 0'
+      });
+    }
+
+    // Check or create the assembled product
+    let assembledProductId = null;
+    const [existingProduct] = await connection.query(
+      'SELECT id, available_stock FROM finished_products WHERE name = ?',
+      [new_product_name]
+    );
+
+    if (existingProduct.length > 0) {
+      assembledProductId = existingProduct[0].id;
+    } else {
+      // Create new product
+      const [productResult] = await connection.query(
+        `INSERT INTO finished_products (name, total_produced, available_stock)
+         VALUES (?, ?, ?)`,
+        [new_product_name, quantityInt, quantityInt]
+      );
+      assembledProductId = productResult.insertId;
+    }
+
+    // Validate and deduct component products
+    for (const component of components) {
+      const componentId = parseInt(component.product_id);
+      const quantityUsed = parseInt(component.quantity_per_assembly) * quantityInt;
+
+      // Check component stock
+      const [componentProduct] = await connection.query(
+        'SELECT id, name, available_stock FROM finished_products WHERE id = ?',
+        [componentId]
+      );
+
+      if (componentProduct.length === 0) {
+        await connection.rollback();
+        return res.status(400).json({
+          success: false,
+          message: `Component product with ID ${componentId} not found`
+        });
+      }
+
+      if (componentProduct[0].available_stock < quantityUsed) {
+        await connection.rollback();
+        return res.status(400).json({
+          success: false,
+          message: `Insufficient stock for ${componentProduct[0].name}. Available: ${componentProduct[0].available_stock}, Required: ${quantityUsed}`
+        });
+      }
+
+      // Deduct component stock
+      await connection.query(
+        `UPDATE finished_products 
+         SET available_stock = available_stock - ?
+         WHERE id = ?`,
+        [quantityUsed, componentId]
+      );
+    }
+
+    // Update assembled product stock if it already existed
+    if (existingProduct.length > 0) {
+      await connection.query(
+        `UPDATE finished_products 
+         SET available_stock = available_stock + ?,
+             total_produced = total_produced + ?
+         WHERE id = ?`,
+        [quantityInt, quantityInt, assembledProductId]
+      );
+    }
+
+    // Create assembly record
+    const [assemblyResult] = await connection.query(
+      `INSERT INTO product_assemblies (assembly_date, assembled_product_id, quantity_assembled, notes, created_by)
+       VALUES (?, ?, ?, ?, ?)`,
+      [assembly_date, assembledProductId, quantityInt, notes || null, req.user.id]
+    );
+
+    const assemblyId = assemblyResult.insertId;
+
+    // Record component usage
+    for (const component of components) {
+      const componentId = parseInt(component.product_id);
+      const quantityUsed = parseInt(component.quantity_per_assembly) * quantityInt;
+
+      await connection.query(
+        `INSERT INTO product_assembly_components (assembly_id, component_product_id, quantity_used)
+         VALUES (?, ?, ?)`,
+        [assemblyId, componentId, quantityUsed]
+      );
+    }
+
+    await connection.commit();
+
+    // Get the created assembly with details
+    const [newAssembly] = await connection.query(
+      `SELECT 
+        pa.*,
+        fp.name as assembled_product_name,
+        fp.product_code as assembled_product_code,
+        u.name as created_by_name
+       FROM product_assemblies pa
+       LEFT JOIN finished_products fp ON pa.assembled_product_id = fp.id
+       LEFT JOIN users u ON pa.created_by = u.id
+       WHERE pa.id = ?`,
+      [assemblyId]
+    );
+
+    const [components_used] = await connection.query(
+      `SELECT 
+        pac.*,
+        fp.name as component_name,
+        fp.product_code as component_code
+       FROM product_assembly_components pac
+       JOIN finished_products fp ON pac.component_product_id = fp.id
+       WHERE pac.assembly_id = ?`,
+      [assemblyId]
+    );
+
+    newAssembly[0].components = components_used;
+
+    res.status(201).json({
+      success: true,
+      message: 'Products assembled successfully',
+      data: newAssembly[0]
+    });
+
+  } catch (error) {
+    await connection.rollback();
+    console.error('Assemble products error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Error assembling products',
+      error: error.message
+    });
+  } finally {
+    connection.release();
   }
 };

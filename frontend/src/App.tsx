@@ -10,6 +10,7 @@ import Dashboard from "./pages/Dashboard";
 import Materials from "./pages/Materials";
 import Stock from "./pages/Stock";
 import Suppliers from "./pages/Suppliers";
+import AccountsLedger from "./pages/AccountsLedger";
 import Molds from "./pages/Molds";
 import Machines from "./pages/Machines";
 import Production from "./pages/Production";
@@ -17,7 +18,8 @@ import ProductionJobs from "./pages/ProductionJobs";
 import ProductionOutput from "./pages/ProductionOutput";
 import DamageReport from "./pages/DamageReport";
 import Customers from "./pages/Customers";
-import Sales from "./pages/Sales";
+import CreateInvoice from "./pages/CreateInvoice";
+import SalesRecords from "./pages/SalesRecords";
 import Packing from "./pages/Packing";
 import Reports from "./pages/Reports";
 import Maintenance from "./pages/Maintenance";
@@ -64,6 +66,14 @@ const App = () => (
               element={
                 <ProtectedRoute>
                   <Suppliers />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/accounts-ledger"
+              element={
+                <ProtectedRoute>
+                  <AccountsLedger />
                 </ProtectedRoute>
               }
             />
@@ -124,10 +134,18 @@ const App = () => (
               }
             />
             <Route
-              path="/sales"
+              path="/create-invoice"
               element={
                 <ProtectedRoute>
-                  <Sales />
+                  <CreateInvoice />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/sales-records"
+              element={
+                <ProtectedRoute>
+                  <SalesRecords />
                 </ProtectedRoute>
               }
             />

@@ -11,7 +11,8 @@ const {
   getMaterialTransactions,
   getAllTransactions,
   updateTransaction,
-  deleteTransaction
+  deleteTransaction,
+  getSupplierLedger
 } = require('../controllers/materialController');
 const { protect, authorize } = require('../middleware/authMiddleware');
 
@@ -20,6 +21,9 @@ router.use(protect);
 
 // Get all transactions across all materials (must be before /:id)
 router.get('/all-transactions', getAllTransactions);
+
+// Get supplier ledger
+router.get('/supplier-ledger', getSupplierLedger);
 
 // CRUD routes
 router.route('/')

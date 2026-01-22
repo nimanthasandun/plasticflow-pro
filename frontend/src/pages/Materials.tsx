@@ -47,6 +47,7 @@ interface Transaction {
   transaction_type: string;
   quantity: number;
   purchase_price: number;
+  payment_method: "cash" | "credit";
   supplier_id: number | null;
   supplier_name: string | null;
   transaction_date: string;
@@ -92,13 +93,16 @@ export default function Materials() {
   const [selectedMaterialId, setSelectedMaterialId] = useState("");
   const [inventoryQuantity, setInventoryQuantity] = useState(0);
   const [inventoryPrice, setInventoryPrice] = useState(0);
+  const [inventoryPaymentMethod, setInventoryPaymentMethod] = useState<"cash" | "credit">("cash");
   const [inventorySupplierId, setInventorySupplierId] = useState("");
   const [inventoryDate, setInventoryDate] = useState(new Date().toISOString().split("T")[0]);
+  const [inventoryNumber, setInventoryNumber] = useState("");
   const [inventoryNotes, setInventoryNotes] = useState("");
 
   // Form states for Edit Transaction
   const [editQuantity, setEditQuantity] = useState(0);
   const [editPrice, setEditPrice] = useState(0);
+  const [editPaymentMethod, setEditPaymentMethod] = useState<"cash" | "credit">("cash");
   const [editSupplierId, setEditSupplierId] = useState("");
   const [editDate, setEditDate] = useState("");
   const [editNotes, setEditNotes] = useState("");
@@ -154,7 +158,7 @@ export default function Materials() {
   const fetchSuppliers = async () => {
     try {
       const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/suppliers?status=active`, {
+      const response = await fetch(`${API_URL}/partners?type=supplier`, {
         headers: {
           Authorization: `Bearer ${token}`,
         },
@@ -243,8 +247,10 @@ export default function Materials() {
           body: JSON.stringify({
             quantity: inventoryQuantity,
             purchase_price: inventoryPrice,
+            payment_method: inventoryPaymentMethod,
             supplier_id: inventorySupplierId || null,
             transaction_date: inventoryDate,
+            inventory_number: inventoryNumber || null,
             notes: inventoryNotes,
           }),
         }
@@ -299,6 +305,7 @@ export default function Materials() {
           body: JSON.stringify({
             quantity: editQuantity,
             purchase_price: editPrice,
+            payment_method: editPaymentMethod,
             supplier_id: editSupplierId || null,
             transaction_date: editDate,
             notes: editNotes,
@@ -381,6 +388,7 @@ export default function Materials() {
     setSelectedTransaction(transaction);
     setEditQuantity(transaction.quantity);
     setEditPrice(transaction.purchase_price);
+    setEditPaymentMethod(transaction.payment_method || "cash");
     setEditSupplierId(transaction.supplier_id?.toString() || "");
     setEditDate(transaction.transaction_date);
     setEditNotes(transaction.notes || "");
@@ -399,8 +407,10 @@ export default function Materials() {
     setSelectedMaterialId("");
     setInventoryQuantity(0);
     setInventoryPrice(0);
+    setInventoryPaymentMethod("cash");
     setInventorySupplierId("");
     setInventoryDate(new Date().toISOString().split("T")[0]);
+    setInventoryNumber("");
     setInventoryNotes("");
   };
 
@@ -570,7 +580,7 @@ export default function Materials() {
                     <div className="flex justify-between text-sm">
                       <span className="text-muted-foreground">Type:</span>
                       <span className="font-medium">
-                        {typeLabels[selectedMaterial.type].label}
+                        {typeLabels[selectedMaterial.type as keyof typeof typeLabels]?.label || selectedMaterial.type}
                       </span>
                     </div>
                     <div className="flex justify-between text-sm">
@@ -620,22 +630,53 @@ export default function Materials() {
                 </div>
 
                 <div className="space-y-2">
-                  <Label>Supplier</Label>
-                  <Select
-                    value={inventorySupplierId}
-                    onValueChange={setInventorySupplierId}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select supplier (optional)" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {suppliers.map((supplier) => (
-                        <SelectItem key={supplier.id} value={supplier.id.toString()}>
-                          {supplier.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <Label>Inventory Number</Label>
+                  <Input
+                    type="text"
+                    placeholder="e.g. INV-2024-001 (optional)"
+                    value={inventoryNumber}
+                    onChange={(e) => setInventoryNumber(e.target.value)}
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label>Payment Method *</Label>
+                    <Select
+                      value={inventoryPaymentMethod}
+                      onValueChange={(value: "cash" | "credit") =>
+                        setInventoryPaymentMethod(value)
+                      }
+                      required
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="cash">Cash</SelectItem>
+                        <SelectItem value="credit">Credit</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label>Supplier</Label>
+                    <Select
+                      value={inventorySupplierId}
+                      onValueChange={setInventorySupplierId}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select supplier (optional)" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {suppliers.map((supplier) => (
+                          <SelectItem key={supplier.id} value={supplier.id.toString()}>
+                            {supplier.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
                 </div>
 
                 <div className="space-y-2">
@@ -714,20 +755,41 @@ export default function Materials() {
               />
             </div>
 
-            <div className="space-y-2">
-              <Label>Supplier</Label>
-              <Select value={editSupplierId} onValueChange={setEditSupplierId}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select supplier (optional)" />
-                </SelectTrigger>
-                <SelectContent>
-                  {suppliers.map((supplier) => (
-                    <SelectItem key={supplier.id} value={supplier.id.toString()}>
-                      {supplier.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>Payment Method *</Label>
+                <Select
+                  value={editPaymentMethod}
+                  onValueChange={(value: "cash" | "credit") =>
+                    setEditPaymentMethod(value)
+                  }
+                  required
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="cash">Cash</SelectItem>
+                    <SelectItem value="credit">Credit</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Supplier</Label>
+                <Select value={editSupplierId} onValueChange={setEditSupplierId}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select supplier (optional)" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {suppliers.map((supplier) => (
+                      <SelectItem key={supplier.id} value={supplier.id.toString()}>
+                        {supplier.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
 
             <div className="space-y-2">
@@ -777,6 +839,7 @@ export default function Materials() {
                   <th>Quantity</th>
                   <th>Price/Unit</th>
                   <th>Total Amount</th>
+                  <th>Payment</th>
                   <th>Supplier</th>
                   <th>Description</th>
                   <th>Actions</th>
@@ -800,6 +863,18 @@ export default function Materials() {
                     </td>
                     <td className="font-semibold">
                       Rs. {(transaction.quantity * transaction.purchase_price).toFixed(2)}
+                    </td>
+                    <td>
+                      <span
+                        className={cn(
+                          "inline-block px-2 py-1 text-xs font-medium rounded-md",
+                          transaction.payment_method === "cash"
+                            ? "bg-success/10 text-success"
+                            : "bg-warning/10 text-warning"
+                        )}
+                      >
+                        {transaction.payment_method === "cash" ? "Cash" : "Credit"}
+                      </span>
                     </td>
                     <td className="text-muted-foreground">
                       {transaction.supplier_name || "N/A"}

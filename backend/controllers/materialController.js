@@ -19,7 +19,7 @@ async function getCurrentStock(materialId) {
 exports.getAllMaterials = async (req, res) => {
   try {
     const { search, type } = req.query;
-    
+
     let query = `
       SELECT 
         m.*,
@@ -30,14 +30,14 @@ exports.getAllMaterials = async (req, res) => {
         (SELECT purchase_price FROM material_transactions 
          WHERE material_id = m.id AND transaction_type = 'IN' 
          ORDER BY created_at DESC LIMIT 1) as last_purchase_price,
-        (SELECT s.name FROM material_transactions mt 
-         JOIN suppliers s ON mt.supplier_id = s.id
+        (SELECT bp.name FROM material_transactions mt 
+         JOIN business_partners bp ON mt.supplier_id = bp.id
          WHERE mt.material_id = m.id AND mt.transaction_type = 'IN'
          ORDER BY mt.created_at DESC LIMIT 1) as last_supplier
       FROM materials m
       WHERE 1=1
     `;
-    
+
     const params = [];
 
     if (search) {
@@ -122,7 +122,7 @@ exports.createMaterial = async (req, res) => {
 
     // Auto-generate code based on type
     const typePrefix = type.toUpperCase();
-    
+
     const [existingCodes] = await db.query(
       'SELECT code FROM materials WHERE type = ? ORDER BY code DESC LIMIT 1',
       [type]
@@ -263,7 +263,7 @@ exports.deleteMaterial = async (req, res) => {
 // @access  Private
 exports.addStock = async (req, res) => {
   try {
-    const { quantity, purchase_price, supplier_id, transaction_date, notes } = req.body;
+    const { quantity, purchase_price, payment_method, supplier_id, transaction_date, notes } = req.body;
 
     if (!quantity || quantity <= 0) {
       return res.status(400).json({
@@ -288,12 +288,13 @@ exports.addStock = async (req, res) => {
     // Insert transaction
     await db.query(
       `INSERT INTO material_transactions 
-       (material_id, transaction_type, quantity, purchase_price, supplier_id, transaction_date, notes, created_by)
-       VALUES (?, 'IN', ?, ?, ?, ?, ?, ?)`,
+       (material_id, transaction_type, quantity, purchase_price, payment_method, supplier_id, transaction_date, notes, created_by)
+       VALUES (?, 'IN', ?, ?, ?, ?, ?, ?, ?)`,
       [
         req.params.id,
         quantity,
         purchase_price || 0,
+        payment_method || 'cash',
         supplier_id || null,
         transaction_date || new Date().toISOString().split('T')[0],
         notes || null,
@@ -388,9 +389,9 @@ exports.removeStock = async (req, res) => {
 exports.getMaterialTransactions = async (req, res) => {
   try {
     const [transactions] = await db.query(
-      `SELECT mt.*, s.name as supplier_name, u.name as created_by_name
+      `SELECT mt.*, bp.name as supplier_name, u.name as created_by_name
        FROM material_transactions mt
-       LEFT JOIN suppliers s ON mt.supplier_id = s.id
+       LEFT JOIN business_partners bp ON mt.supplier_id = bp.id
        LEFT JOIN users u ON mt.created_by = u.id
        WHERE mt.material_id = ?
        ORDER BY mt.transaction_date DESC, mt.created_at DESC`,
@@ -422,11 +423,11 @@ exports.getAllTransactions = async (req, res) => {
         mt.*,
         m.code as material_code,
         m.name as material_name,
-        s.name as supplier_name,
+        bp.name as supplier_name,
         u.name as created_by_name
        FROM material_transactions mt
        JOIN materials m ON mt.material_id = m.id
-       LEFT JOIN suppliers s ON mt.supplier_id = s.id
+       LEFT JOIN business_partners bp ON mt.supplier_id = bp.id
        LEFT JOIN users u ON mt.created_by = u.id
        WHERE mt.transaction_type = 'IN'
        ORDER BY mt.transaction_date DESC, mt.created_at DESC`
@@ -452,7 +453,7 @@ exports.getAllTransactions = async (req, res) => {
 // @access  Private
 exports.updateTransaction = async (req, res) => {
   try {
-    const { quantity, purchase_price, supplier_id, transaction_date, notes } = req.body;
+    const { quantity, purchase_price, payment_method, supplier_id, transaction_date, notes } = req.body;
 
     // Check if transaction exists
     const [existing] = await db.query(
@@ -477,18 +478,18 @@ exports.updateTransaction = async (req, res) => {
     // Update transaction
     await db.query(
       `UPDATE material_transactions 
-       SET quantity = ?, purchase_price = ?, supplier_id = ?, 
+       SET quantity = ?, purchase_price = ?, payment_method = ?, supplier_id = ?, 
            transaction_date = ?, notes = ?
        WHERE id = ?`,
-      [quantity, purchase_price, supplier_id || null, transaction_date, notes || null, req.params.id]
+      [quantity, purchase_price, payment_method || 'cash', supplier_id || null, transaction_date, notes || null, req.params.id]
     );
 
     // Get updated transaction
     const [updated] = await db.query(
-      `SELECT mt.*, m.code as material_code, m.name as material_name, s.name as supplier_name
+      `SELECT mt.*, m.code as material_code, m.name as material_name, bp.name as supplier_name
        FROM material_transactions mt
        JOIN materials m ON mt.material_id = m.id
-       LEFT JOIN suppliers s ON mt.supplier_id = s.id
+       LEFT JOIN business_partners bp ON mt.supplier_id = bp.id
        WHERE mt.id = ?`,
       [req.params.id]
     );
@@ -546,6 +547,136 @@ exports.deleteTransaction = async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Error deleting transaction'
+    });
+  }
+};
+
+// @desc    Get supplier ledger (summary and transactions)
+// @route   GET /api/materials/supplier-ledger
+// @access  Private
+exports.getSupplierLedger = async (req, res) => {
+  try {
+    const { supplier_id } = req.query;
+
+    // If supplier_id is provided, return detailed transactions
+    if (supplier_id) {
+      const [transactions] = await db.query(
+        `SELECT 
+          mt.id,
+          mt.quantity,
+          mt.purchase_price,
+          mt.payment_method,
+          mt.transaction_date,
+          mt.notes,
+          m.code as material_code,
+          m.name as material_name
+         FROM material_transactions mt
+         JOIN materials m ON mt.material_id = m.id
+         WHERE mt.supplier_id = ? AND mt.transaction_type = 'IN'
+         ORDER BY mt.transaction_date DESC, mt.created_at DESC`,
+        [supplier_id]
+      );
+
+      return res.status(200).json({
+        success: true,
+        transactions: transactions
+      });
+    }
+
+    // Otherwise, return supplier summary
+    const [ledgers] = await db.query(
+      `SELECT 
+        bp.id as supplier_id,
+        bp.name as supplier_name,
+        COUNT(mt.id) as transaction_count,
+        SUM(mt.quantity * mt.purchase_price) as total_amount,
+        SUM(CASE WHEN mt.payment_method = 'cash' THEN mt.quantity * mt.purchase_price ELSE 0 END) as cash_amount,
+        SUM(CASE WHEN mt.payment_method = 'credit' THEN mt.quantity * mt.purchase_price ELSE 0 END) as credit_amount
+       FROM business_partners bp
+       LEFT JOIN material_transactions mt ON bp.id = mt.supplier_id AND mt.transaction_type = 'IN'
+       WHERE bp.is_supplier = TRUE
+       GROUP BY bp.id, bp.name
+       HAVING transaction_count > 0
+       ORDER BY total_amount DESC`
+    );
+
+    res.status(200).json({
+      success: true,
+      count: ledgers.length,
+      data: ledgers
+    });
+
+  } catch (error) {
+    console.error('Get supplier ledger error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Error fetching supplier ledger'
+    });
+  }
+};
+// @desc    Get supplier ledger (summary and transactions)
+// @route   GET /api/materials/supplier-ledger
+// @access  Private
+exports.getSupplierLedger = async (req, res) => {
+  try {
+    const { supplier_id } = req.query;
+
+    // If supplier_id is provided, return detailed transactions
+    if (supplier_id) {
+      const [transactions] = await db.query(
+        `SELECT 
+          mt.id,
+          mt.quantity,
+          mt.purchase_price,
+          mt.payment_method,
+          mt.transaction_date,
+          mt.notes,
+          m.code as material_code,
+          m.name as material_name
+         FROM material_transactions mt
+         JOIN materials m ON mt.material_id = m.id
+         WHERE mt.supplier_id = ? AND mt.transaction_type = 'IN'
+         ORDER BY mt.transaction_date DESC, mt.created_at DESC`,
+        [supplier_id]
+      );
+
+      return res.status(200).json({
+        success: true,
+        transactions: transactions
+      });
+    }
+
+    // Otherwise, return supplier summary with payment info
+    const [ledgers] = await db.query(
+      `SELECT 
+        bp.id as supplier_id,
+        bp.name as supplier_name,
+        COUNT(DISTINCT mt.id) as transaction_count,
+        COALESCE(SUM(mt.quantity * mt.purchase_price), 0) as total_amount,
+        COALESCE(SUM(CASE WHEN mt.payment_method = 'cash' THEN mt.quantity * mt.purchase_price ELSE 0 END), 0) as cash_amount,
+        COALESCE(SUM(CASE WHEN mt.payment_method = 'credit' THEN mt.quantity * mt.purchase_price ELSE 0 END), 0) as credit_amount,
+        COALESCE(SUM(sp.amount), 0) as total_paid,
+        COALESCE(SUM(CASE WHEN mt.payment_method = 'credit' THEN mt.quantity * mt.purchase_price ELSE 0 END), 0) - COALESCE(SUM(sp.amount), 0) as outstanding_balance
+       FROM business_partners bp
+       LEFT JOIN material_transactions mt ON bp.id = mt.supplier_id AND mt.transaction_type = 'IN'
+       LEFT JOIN supplier_payments sp ON bp.id = sp.supplier_id
+       WHERE bp.is_supplier = TRUE
+       GROUP BY bp.id, bp.name
+       HAVING transaction_count > 0
+       ORDER BY outstanding_balance DESC, total_amount DESC`
+    );
+
+    res.status(200).json({
+      success: true,
+      count: ledgers.length,
+      data: ledgers
+    });
+
+  } catch (error) {
+    console.error('Get supplier ledger error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Error fetching supplier ledger'
     });
   }
 };

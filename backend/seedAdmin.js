@@ -15,23 +15,23 @@ async function seedAdminUser() {
 
     if (existingUsers.length > 0) {
       console.log('⚠️  Admin user already exists. Updating password...');
-      
+
       // Update existing admin
       await db.query(
         'UPDATE users SET password_hash = ?, active = true WHERE username = ?',
         [hashedPassword, 'admin']
       );
-      
+
       console.log('✅ Admin password updated successfully');
     } else {
       console.log('Creating new admin user...');
-      
+
       // Insert new admin
       await db.query(
         'INSERT INTO users (name, email, username, password_hash, role) VALUES (?, ?, ?, ?, ?)',
         ['Admin User', 'admin@plasticflow.com', 'admin', hashedPassword, 'admin']
       );
-      
+
       console.log('✅ Admin user created successfully');
     }
 

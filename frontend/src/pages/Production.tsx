@@ -648,7 +648,7 @@ export default function Production() {
                       </SelectTrigger>
                       <SelectContent>
                         {finishedProducts.map((product) => (
-                          <SelectItem key={product.id} value={product.name}>
+                          <SelectItem key={product.id} value={product.id.toString()}>
                             {product.name} ({product.product_code})
                           </SelectItem>
                         ))}

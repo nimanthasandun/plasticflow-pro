@@ -28,7 +28,7 @@ exports.login = async (req, res) => {
 
     // Check if user exists
     const [users] = await db.query(
-      'SELECT * FROM users WHERE username = ? AND active = true',
+      'SELECT * FROM users WHERE username = ?',
       [username]
     );
 
@@ -42,7 +42,7 @@ exports.login = async (req, res) => {
     const user = users[0];
 
     // Check password
-    const isPasswordValid = await bcrypt.compare(password, user.password_hash);
+    const isPasswordValid = await bcrypt.compare(password, user.password);
 
     if (!isPasswordValid) {
       return res.status(401).json({
@@ -63,7 +63,6 @@ exports.login = async (req, res) => {
         id: user.id,
         name: user.name,
         email: user.email,
-        username: user.username,
         role: user.role
       }
     });
@@ -83,7 +82,7 @@ exports.login = async (req, res) => {
 exports.getMe = async (req, res) => {
   try {
     const [users] = await db.query(
-      'SELECT id, name, email, username, role, created_at FROM users WHERE id = ?',
+      'SELECT id, name, email, role, created_at FROM users WHERE id = ?',
       [req.user.id]
     );
 
@@ -113,10 +112,10 @@ exports.getMe = async (req, res) => {
 // @access  Private/Admin
 exports.register = async (req, res) => {
   try {
-    const { name, email, username, password, role } = req.body;
+    const { name, email, password, role } = req.body;
 
     // Validation
-    if (!name || !email || !username || !password) {
+    if (!name || !email || !password) {
       return res.status(400).json({
         success: false,
         message: 'Please provide all required fields'
@@ -125,14 +124,14 @@ exports.register = async (req, res) => {
 
     // Check if user already exists
     const [existingUsers] = await db.query(
-      'SELECT * FROM users WHERE email = ? OR username = ?',
-      [email, username]
+      'SELECT * FROM users WHERE email = ?',
+      [email]
     );
 
     if (existingUsers.length > 0) {
       return res.status(400).json({
         success: false,
-        message: 'User with this email or username already exists'
+        message: 'User with this email already exists'
       });
     }
 
@@ -142,8 +141,8 @@ exports.register = async (req, res) => {
 
     // Insert user
     const [result] = await db.query(
-      'INSERT INTO users (name, email, username, password_hash, role) VALUES (?, ?, ?, ?, ?)',
-      [name, email, username, hashedPassword, role || 'user']
+      'INSERT INTO users (name, email, password, role) VALUES (?, ?, ?, ?)',
+      [name, email, hashedPassword, role || 'operator']
     );
 
     res.status(201).json({

@@ -28,7 +28,15 @@ interface NavItem {
 
 const navigation: NavItem[] = [
   { label: "Dashboard", href: "/", icon: LayoutDashboard },
-  { label: "Suppliers", href: "/suppliers", icon: Truck },
+  {
+    label: "Business Partners",
+    href: "/suppliers",
+    icon: Truck,
+    children: [
+      { label: "Partners List", href: "/suppliers" },
+      { label: "Accounts Ledger", href: "/accounts-ledger" },
+    ],
+  },
   {
     label: "Inventory",
     href: "/materials",
@@ -52,8 +60,15 @@ const navigation: NavItem[] = [
     ],
   },
   { label: "Packing", href: "/packing", icon: PackageCheck },
-  { label: "Customers", href: "/customers", icon: Users },
-  { label: "Sales & Invoice", href: "/sales", icon: Receipt },
+  {
+    label: "Sales & Invoice",
+    href: "/create-invoice",
+    icon: Receipt,
+    children: [
+      { label: "Create Invoice", href: "/create-invoice" },
+      { label: "Sales Records", href: "/sales-records" },
+    ],
+  },
   { label: "Reports", href: "/reports", icon: BarChart3 },
   { label: "Maintenance", href: "/maintenance", icon: Wrench },
   { label: "Settings", href: "/settings", icon: Settings },
