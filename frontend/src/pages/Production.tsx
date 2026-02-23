@@ -89,7 +89,7 @@ interface RecentJob {
   notes: string;
 }
 
-const API_URL = "http://localhost:5000/api";
+import { api } from "@/lib/api";
 
 export default function Production() {
   const [materials, setMaterials] = useState<Material[]>([]);
@@ -147,11 +147,7 @@ export default function Production() {
 
   const fetchMaterials = async () => {
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/materials`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await response.json();
+      const data = await api.get("/materials");
       if (data.success) setMaterials(data.data);
     } catch (error) {
       console.error("Fetch materials error:", error);
@@ -160,11 +156,7 @@ export default function Production() {
 
   const fetchMachines = async () => {
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/machines`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await response.json();
+      const data = await api.get("/machines");
       if (data.success) setMachines(data.data);
     } catch (error) {
       console.error("Fetch machines error:", error);
@@ -173,11 +165,7 @@ export default function Production() {
 
   const fetchMolds = async () => {
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/molds`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await response.json();
+      const data = await api.get("/molds");
       if (data.success) setMolds(data.data);
     } catch (error) {
       console.error("Fetch molds error:", error);
@@ -186,11 +174,7 @@ export default function Production() {
 
   const fetchOperators = async () => {
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/operators?status=active`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await response.json();
+      const data = await api.get("/operators?status=active");
       if (data.success) setOperators(data.data);
     } catch (error) {
       console.error("Fetch operators error:", error);
@@ -199,12 +183,8 @@ export default function Production() {
 
   const fetchRecentJobs = async () => {
     try {
-      const token = localStorage.getItem("token");
       const dateStr = format(selectedDate, "yyyy-MM-dd");
-      const response = await fetch(`${API_URL}/production?date=${dateStr}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await response.json();
+      const data = await api.get(`/production?date=${dateStr}`);
       if (data.success) setRecentJobs(data.data);
     } catch (error) {
       console.error("Fetch recent jobs error:", error);
@@ -213,11 +193,7 @@ export default function Production() {
 
   const fetchFinishedProducts = async () => {
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/production/finished-products`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await response.json();
+      const data = await api.get("/production/finished-products");
       if (data.success) setFinishedProducts(data.data);
     } catch (error) {
       console.error("Fetch finished products error:", error);
@@ -226,16 +202,7 @@ export default function Production() {
 
   const handleCreateOperator = async () => {
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/operators`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ name: newOperatorName, phone: newOperatorPhone }),
-      });
-      const data = await response.json();
+      const data = await api.post("/operators", { name: newOperatorName, phone: newOperatorPhone });
       if (data.success) {
         toast({
           title: "Success",
@@ -259,19 +226,10 @@ export default function Production() {
 
   const handleCreateProduct = async () => {
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/production/finished-products`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          name: newProductName,
-          mold_id: formData.mold_id ? parseInt(formData.mold_id) : null
-        }),
+      const data = await api.post("/production/finished-products", {
+        name: newProductName,
+        mold_id: formData.mold_id ? parseInt(formData.mold_id) : null
       });
-      const data = await response.json();
       if (data.success) {
         toast({
           title: "Success",
@@ -296,12 +254,7 @@ export default function Production() {
     if (!confirm("Are you sure you want to delete this job?")) return;
 
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/production/${jobId}`, {
-        method: "DELETE",
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await response.json();
+      const data = await api.delete(`/production/${jobId}`);
       if (data.success) {
         toast({
           title: "Success",
@@ -368,8 +321,6 @@ export default function Production() {
     setIsSaving(true);
 
     try {
-      const token = localStorage.getItem("token");
-
       // Validate materials
       const validMaterials = materialsUsed.filter(
         (m) => m.material_id && m.quantity > 0
@@ -396,16 +347,7 @@ export default function Production() {
         })),
       };
 
-      const response = await fetch(`${API_URL}/production`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(payload),
-      });
-
-      const data = await response.json();
+      const data = await api.post("/production", payload);
 
       if (data.success) {
         toast({

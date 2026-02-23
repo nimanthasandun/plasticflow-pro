@@ -45,7 +45,7 @@ interface Account {
     balance: number;
 }
 
-const API_URL = "http://localhost:5000/api";
+import { api } from "@/lib/api";
 
 export default function AccountsLedger() {
     const [activeTab, setActiveTab] = useState("suppliers");
@@ -72,11 +72,7 @@ export default function AccountsLedger() {
     const fetchSuppliers = async () => {
         setIsLoading(true);
         try {
-            const token = localStorage.getItem("token");
-            const response = await fetch(`${API_URL}/accounts/suppliers`, {
-                headers: { Authorization: `Bearer ${token}` },
-            });
-            const data = await response.json();
+            const data = await api.get("/accounts/suppliers");
             if (data.success) {
                 setSuppliers(data.data);
             }
@@ -90,11 +86,7 @@ export default function AccountsLedger() {
     const fetchCustomers = async () => {
         setIsLoading(true);
         try {
-            const token = localStorage.getItem("token");
-            const response = await fetch(`${API_URL}/accounts/customers`, {
-                headers: { Authorization: `Bearer ${token}` },
-            });
-            const data = await response.json();
+            const data = await api.get("/accounts/customers");
             if (data.success) {
                 setCustomers(data.data);
             }
@@ -127,23 +119,13 @@ export default function AccountsLedger() {
         const endpoint = (selectedAccount as any).type === "payment" ? "payment" : "receipt";
 
         try {
-            const token = localStorage.getItem("token");
-            const response = await fetch(`${API_URL}/accounts/${endpoint}`, {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    Authorization: `Bearer ${token}`,
-                },
-                body: JSON.stringify({
-                    payment_date: formData.payment_date,
-                    partner_id: selectedAccount.id,
-                    amount: formData.amount,
-                    payment_method: formData.payment_method,
-                    notes: formData.notes,
-                }),
+            const data = await api.post(`/accounts/${endpoint}`, {
+                payment_date: formData.payment_date,
+                partner_id: selectedAccount.id,
+                amount: formData.amount,
+                payment_method: formData.payment_method,
+                notes: formData.notes,
             });
-
-            const data = await response.json();
 
             if (data.success) {
                 toast({

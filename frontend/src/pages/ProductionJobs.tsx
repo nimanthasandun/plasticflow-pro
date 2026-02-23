@@ -65,7 +65,7 @@ interface JobDetails extends ProductionJob {
     materials: Material[];
 }
 
-const API_URL = "http://localhost:5000/api";
+import { api } from "@/lib/api";
 
 export default function ProductionJobs() {
     const [jobs, setJobs] = useState<ProductionJob[]>([]);
@@ -94,11 +94,7 @@ export default function ProductionJobs() {
     const fetchJobs = async () => {
         setIsLoading(true);
         try {
-            const token = localStorage.getItem("token");
-            const response = await fetch(`${API_URL}/production`, {
-                headers: { Authorization: `Bearer ${token}` },
-            });
-            const data = await response.json();
+            const data = await api.get<{ success: boolean; data: ProductionJob[] }>("/production");
             if (data.success) {
                 setJobs(data.data);
             }
@@ -116,11 +112,7 @@ export default function ProductionJobs() {
 
     const fetchMachines = async () => {
         try {
-            const token = localStorage.getItem("token");
-            const response = await fetch(`${API_URL}/machines`, {
-                headers: { Authorization: `Bearer ${token}` },
-            });
-            const data = await response.json();
+            const data = await api.get<{ success: boolean; data: { id: number; name: string }[] }>("/machines");
             if (data.success) setMachines(data.data);
         } catch (error) {
             console.error("Fetch machines error:", error);
@@ -129,11 +121,7 @@ export default function ProductionJobs() {
 
     const fetchJobDetails = async (jobId: number) => {
         try {
-            const token = localStorage.getItem("token");
-            const response = await fetch(`${API_URL}/production/${jobId}`, {
-                headers: { Authorization: `Bearer ${token}` },
-            });
-            const data = await response.json();
+            const data = await api.get<{ success: boolean; data: JobDetails }>(`/production/${jobId}`);
             if (data.success) {
                 setSelectedJob(data.data);
                 setIsDetailsOpen(true);
@@ -152,12 +140,7 @@ export default function ProductionJobs() {
         if (!confirm("Are you sure you want to delete this job?")) return;
 
         try {
-            const token = localStorage.getItem("token");
-            const response = await fetch(`${API_URL}/production/${jobId}`, {
-                method: "DELETE",
-                headers: { Authorization: `Bearer ${token}` },
-            });
-            const data = await response.json();
+            const data = await api.delete<{ success: boolean }>(`/production/${jobId}`);
             if (data.success) {
                 toast({
                     title: "Success",

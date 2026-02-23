@@ -232,7 +232,7 @@ exports.createSale = async (req, res) => {
     try {
         await connection.beginTransaction();
 
-        const { sale_date, customer_id, items, payment_method, payment_status, notes, discount_amount, tax_amount } = req.body;
+        const { sale_date, customer_id, items, payment_method, payment_status, notes, discount_amount, tax_amount, manual_invoice_number } = req.body;
 
         // Validation
         if (!sale_date || !items || items.length === 0 || !payment_method) {
@@ -266,14 +266,36 @@ exports.createSale = async (req, res) => {
         const paidAmount = finalPaymentStatus === 'paid' ? grandTotal : 0;
         const balanceDue = grandTotal - paidAmount;
 
-        // Generate invoice number
-        const invoiceNumber = await generateInvoiceNumber(connection);
+        // Handle invoice number - use manual if provided, otherwise auto-generate
+        let invoiceNumber;
+        let manualInvoiceNum = null;
+
+        if (manual_invoice_number && manual_invoice_number.trim()) {
+            // Check if manual invoice number already exists
+            const [existing] = await connection.query(
+                'SELECT id FROM sales WHERE manual_invoice_number = ? OR invoice_number = ?',
+                [manual_invoice_number.trim(), manual_invoice_number.trim()]
+            );
+
+            if (existing.length > 0) {
+                await connection.rollback();
+                return res.status(400).json({
+                    success: false,
+                    message: `Invoice number '${manual_invoice_number.trim()}' already exists`
+                });
+            }
+
+            manualInvoiceNum = manual_invoice_number.trim();
+            invoiceNumber = await generateInvoiceNumber(connection); // Still generate for record keeping
+        } else {
+            invoiceNumber = await generateInvoiceNumber(connection);
+        }
 
         // Insert sale record
         const [saleResult] = await connection.query(`
-      INSERT INTO sales (invoice_number, sale_date, customer_id, total_amount, discount_amount, tax_amount, grand_total, paid_amount, balance_due, payment_method, payment_status, notes, created_by)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `, [invoiceNumber, sale_date, customer_id || null, totalAmount, discountAmt, taxAmt, grandTotal, paidAmount, balanceDue, payment_method, finalPaymentStatus, notes || null, req.user?.id || null]);
+      INSERT INTO sales (invoice_number, manual_invoice_number, sale_date, customer_id, total_amount, discount_amount, tax_amount, grand_total, paid_amount, balance_due, payment_method, payment_status, notes, created_by)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `, [invoiceNumber, manualInvoiceNum, sale_date, customer_id || null, totalAmount, discountAmt, taxAmt, grandTotal, paidAmount, balanceDue, payment_method, finalPaymentStatus, notes || null, req.user?.id || null]);
 
         const saleId = saleResult.insertId;
 

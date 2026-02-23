@@ -51,7 +51,7 @@ interface RecycleRecord {
     created_at: string;
 }
 
-const API_URL = "http://localhost:5000/api";
+import { api } from "@/lib/api";
 
 export default function DamageReport() {
     const [damageStock, setDamageStock] = useState<DamageStock[]>([]);
@@ -76,11 +76,7 @@ export default function DamageReport() {
     const fetchDamageStock = async () => {
         setIsLoading(true);
         try {
-            const token = localStorage.getItem("token");
-            const response = await fetch(`${API_URL}/production/damage-stock`, {
-                headers: { Authorization: `Bearer ${token}` },
-            });
-            const data = await response.json();
+            const data = await api.get("/production/damage-stock");
             if (data.success) {
                 setDamageStock(data.data);
             }
@@ -93,11 +89,7 @@ export default function DamageReport() {
 
     const fetchRecycleRecords = async () => {
         try {
-            const token = localStorage.getItem("token");
-            const response = await fetch(`${API_URL}/production/recycle-records`, {
-                headers: { Authorization: `Bearer ${token}` },
-            });
-            const data = await response.json();
+            const data = await api.get("/production/recycle-records");
             if (data.success) {
                 setRecycleRecords(data.data);
             }
@@ -105,8 +97,6 @@ export default function DamageReport() {
             console.error("Fetch recycle records error:", error);
         }
     };
-
-
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -124,19 +114,9 @@ export default function DamageReport() {
         setIsSaving(true);
 
         try {
-            const token = localStorage.getItem("token");
-            const response = await fetch(`${API_URL}/production/recycle-damage`, {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    Authorization: `Bearer ${token}`,
-                },
-                body: JSON.stringify(formData),
-            });
+            const data = await api.post("/production/recycle-damage", formData);
 
-            const data = await response.json();
-
-            if (response.ok && data.success) {
+            if (data.success) {
                 toast({
                     title: "Success",
                     description: `${formData.damage_qty_units} units deducted, ${formData.recycled_material_qty_kg} kg added to raw materials`,

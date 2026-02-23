@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 interface MachineStatusCardProps {
   name: string;
   code: string;
-  status: "running" | "idle" | "maintenance";
+  status: "running" | "idle" | "maintenance" | "active" | "inactive";
   currentJob?: string;
   uptime?: string;
 }
@@ -23,8 +23,20 @@ export function MachineStatusCard({
       className: "status-badge-success",
       dotClass: "bg-success animate-pulse",
     },
+    active: {
+      label: "Active",
+      icon: CircleDot,
+      className: "status-badge-success",
+      dotClass: "bg-success animate-pulse",
+    },
     idle: {
       label: "Idle",
+      icon: Clock,
+      className: "status-badge-warning",
+      dotClass: "bg-warning",
+    },
+    inactive: {
+      label: "Inactive",
       icon: Clock,
       className: "status-badge-warning",
       dotClass: "bg-warning",
@@ -37,7 +49,7 @@ export function MachineStatusCard({
     },
   };
 
-  const config = statusConfig[status];
+  const config = statusConfig[status] || statusConfig.idle;
   const Icon = config.icon;
 
   return (

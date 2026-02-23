@@ -21,29 +21,13 @@ export default function Login() {
     setIsLoading(true);
 
     try {
-      // Call backend API
-      const response = await fetch('http://localhost:5000/api/auth/login', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ username, password }),
-      });
+      const success = await login(username, password);
 
-      const data = await response.json();
-
-      if (response.ok && data.success) {
-        // Store token and user data
-        localStorage.setItem('token', data.token);
-        localStorage.setItem('user', JSON.stringify(data.user));
-
-        // Update auth context
-        login(username, password);
-
+      if (success) {
         // Navigate to dashboard
         navigate("/");
       } else {
-        setError(data.message || "Invalid username or password");
+        setError("Invalid username or password");
       }
     } catch (err) {
       console.error('Login error:', err);

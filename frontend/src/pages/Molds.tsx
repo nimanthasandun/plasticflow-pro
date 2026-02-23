@@ -22,7 +22,7 @@ interface Mold {
   notes: string | null;
 }
 
-const API_URL = "http://localhost:5000/api";
+import { api } from "@/lib/api";
 
 export default function Molds() {
   const [molds, setMolds] = useState<Mold[]>([]);
@@ -44,14 +44,7 @@ export default function Molds() {
   const fetchMolds = async () => {
     setIsLoading(true);
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/molds`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
-
-      const data = await response.json();
+      const data = await api.get("/molds");
       if (data.success) {
         setMolds(data.data);
       } else {
@@ -83,17 +76,7 @@ export default function Molds() {
     setIsSaving(true);
 
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/molds`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(formData),
-      });
-
-      const data = await response.json();
+      const data = await api.post("/molds", formData);
 
       if (data.success) {
         toast({
@@ -130,17 +113,7 @@ export default function Molds() {
     setIsSaving(true);
 
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/molds/${selectedMold.id}`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(formData),
-      });
-
-      const data = await response.json();
+      const data = await api.put(`/molds/${selectedMold.id}`, formData);
 
       if (data.success) {
         toast({

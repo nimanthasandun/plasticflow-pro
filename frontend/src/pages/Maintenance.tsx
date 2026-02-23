@@ -51,7 +51,7 @@ interface MaintenanceRecord {
   status: string;
 }
 
-const API_URL = "http://localhost:5000/api";
+import { api } from "@/lib/api";
 
 export default function Maintenance() {
   const [machines, setMachines] = useState<Machine[]>([]);
@@ -87,11 +87,7 @@ export default function Maintenance() {
 
   const fetchMachines = async () => {
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/machines`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await response.json();
+      const data = await api.get("/machines");
       if (data.success) {
         setMachines(data.data);
       }
@@ -103,11 +99,7 @@ export default function Maintenance() {
   const fetchRecords = async () => {
     setIsLoading(true);
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/maintenance`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await response.json();
+      const data = await api.get("/maintenance");
       if (data.success) {
         setRecords(data.data);
       }
@@ -120,11 +112,7 @@ export default function Maintenance() {
 
   const fetchStats = async () => {
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/maintenance/stats`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await response.json();
+      const data = await api.get("/maintenance/stats");
       if (data.success) {
         setStats(data.data);
       }
@@ -148,20 +136,10 @@ export default function Maintenance() {
     }
 
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/maintenance`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          ...formData,
-          machine_id: parseInt(formData.machine_id),
-        }),
+      const data = await api.post("/maintenance", {
+        ...formData,
+        machine_id: parseInt(formData.machine_id),
       });
-
-      const data = await response.json();
 
       if (data.success) {
         toast({

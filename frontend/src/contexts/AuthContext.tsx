@@ -1,5 +1,7 @@
 import { createContext, useContext, useState, ReactNode } from "react";
 
+import { api } from "@/lib/api";
+
 interface User {
     id: string;
     username: string;
@@ -8,7 +10,7 @@ interface User {
 
 interface AuthContextType {
     user: User | null;
-    login: (username: string, password: string) => boolean;
+    login: (username: string, password: string) => Promise<boolean>;
     logout: () => void;
     isAuthenticated: boolean;
 }
@@ -31,27 +33,36 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     const [user, setUser] = useState<User | null>(() => {
         // Check if user is already logged in (from localStorage)
         const savedUser = localStorage.getItem("user");
-        return savedUser ? JSON.parse(savedUser) : null;
+        const token = localStorage.getItem("token");
+        return (savedUser && token) ? JSON.parse(savedUser) : null;
     });
 
-    const login = (username: string, password: string): boolean => {
-        // Simple authentication - in production, this should call an API
-        if (username === "admin" && password === "admin123") {
-            const newUser: User = {
-                id: "1",
-                username: "admin",
-                role: "admin",
-            };
-            setUser(newUser);
-            localStorage.setItem("user", JSON.stringify(newUser));
-            return true;
+    const login = async (username: string, password: string): Promise<boolean> => {
+        try {
+            const data = await api.post("/auth/login", { username, password });
+
+            if (data.success) {
+                const newUser: User = {
+                    id: data.user.id.toString(),
+                    username: data.user.username || data.user.name,
+                    role: data.user.role,
+                };
+                setUser(newUser);
+                localStorage.setItem("user", JSON.stringify(newUser));
+                localStorage.setItem("token", data.token);
+                return true;
+            }
+            return false;
+        } catch (error) {
+            console.error("Login Error:", error);
+            return false;
         }
-        return false;
     };
 
     const logout = () => {
         setUser(null);
         localStorage.removeItem("user");
+        localStorage.removeItem("token");
     };
 
     const value = {

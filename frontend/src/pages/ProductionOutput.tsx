@@ -37,7 +37,7 @@ interface AssemblyComponent {
   quantity: number;
 }
 
-const API_URL = "http://localhost:5000/api";
+import { api } from "@/lib/api";
 
 export default function ProductionOutput() {
   const [products, setProducts] = useState<ProductOutput[]>([]);
@@ -62,11 +62,7 @@ export default function ProductionOutput() {
   const fetchProducts = async () => {
     setIsLoading(true);
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/production/finished-products`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await response.json();
+      const data = await api.get("/production/finished-products");
       if (data.success) {
         setProducts(data.data);
       }
@@ -189,23 +185,13 @@ export default function ProductionOutput() {
 
     setIsSaving(true);
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/production/assemblies`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          assembly_date: new Date().toISOString().split('T')[0],
-          new_product_name: assemblyForm.new_product_name,
-          components: components,
-          quantity: assemblyForm.quantity,
-          notes: assemblyForm.notes,
-        }),
+      const data = await api.post("/production/assemblies", {
+        assembly_date: new Date().toISOString().split('T')[0],
+        new_product_name: assemblyForm.new_product_name,
+        components: components,
+        quantity: assemblyForm.quantity,
+        notes: assemblyForm.notes,
       });
-
-      const data = await response.json();
 
       if (data.success) {
         toast({

@@ -7,16 +7,21 @@ exports.getPackingMaterials = async (req, res) => {
     try {
         const [materials] = await db.query(`
       SELECT 
-        id,
-        code,
-        name,
-        unit,
-        current_stock,
-        reorder_level,
-        last_purchase_price
-      FROM materials
-      WHERE type = 'packing'
-      ORDER BY name ASC
+        m.id,
+        m.code,
+        m.name,
+        m.unit,
+        m.reorder_level,
+        COALESCE(
+          (SELECT SUM(CASE WHEN transaction_type = 'IN' THEN quantity ELSE -quantity END)
+           FROM material_transactions WHERE material_id = m.id), 0
+        ) as current_stock,
+        (SELECT purchase_price FROM material_transactions 
+         WHERE material_id = m.id AND transaction_type = 'IN' 
+         ORDER BY created_at DESC LIMIT 1) as last_purchase_price
+      FROM materials m
+      WHERE m.type = 'packing'
+      ORDER BY m.name ASC
     `);
 
         res.status(200).json({
@@ -118,7 +123,17 @@ exports.createPackingCost = async (req, res) => {
 
         // Check if material exists and is a packing material
         const [materialCheck] = await connection.query(`
-      SELECT id, type, current_stock, unit, name FROM materials WHERE id = ?
+      SELECT 
+        m.id, 
+        m.type, 
+        m.unit, 
+        m.name,
+        COALESCE(
+          (SELECT SUM(CASE WHEN transaction_type = 'IN' THEN quantity ELSE -quantity END)
+           FROM material_transactions WHERE material_id = m.id), 0
+        ) as current_stock
+      FROM materials m 
+      WHERE m.id = ?
     `, [materialIdInt]);
 
         if (materialCheck.length === 0) {
@@ -330,7 +345,17 @@ exports.createProductionOutput = async (req, res) => {
 
         // Check if packing material exists and is a packing type
         const [materialCheck] = await connection.query(`
-      SELECT id, type, current_stock, unit, name FROM materials WHERE id = ?
+      SELECT 
+        m.id, 
+        m.type, 
+        m.unit, 
+        m.name,
+        COALESCE(
+          (SELECT SUM(CASE WHEN transaction_type = 'IN' THEN quantity ELSE -quantity END)
+           FROM material_transactions WHERE material_id = m.id), 0
+        ) as current_stock
+      FROM materials m 
+      WHERE m.id = ?
     `, [packingMaterialId]);
 
         if (materialCheck.length === 0) {

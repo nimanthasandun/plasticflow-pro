@@ -8,7 +8,7 @@ import { Separator } from "@/components/ui/separator";
 import { Loader2, User, Lock, Save } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
-const API_URL = "http://localhost:5000/api";
+import { api } from "@/lib/api";
 
 export default function Settings() {
   const [isLoading, setIsLoading] = useState(false);
@@ -34,11 +34,7 @@ export default function Settings() {
   const fetchProfile = async () => {
     setIsLoading(true);
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/settings/profile`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await response.json();
+      const data = await api.get("/settings/profile");
       if (data.success) {
         setProfile(data.data);
       }
@@ -54,20 +50,10 @@ export default function Settings() {
     setIsSaving(true);
 
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/settings/profile`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          name: profile.name,
-          email: profile.email,
-        }),
+      const data = await api.put("/settings/profile", {
+        name: profile.name,
+        email: profile.email,
       });
-
-      const data = await response.json();
 
       if (data.success) {
         toast({
@@ -109,20 +95,10 @@ export default function Settings() {
     setIsSaving(true);
 
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/settings/password`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          current_password: passwordData.current_password,
-          new_password: passwordData.new_password,
-        }),
+      const data = await api.put("/settings/password", {
+        current_password: passwordData.current_password,
+        new_password: passwordData.new_password,
       });
-
-      const data = await response.json();
 
       if (data.success) {
         toast({

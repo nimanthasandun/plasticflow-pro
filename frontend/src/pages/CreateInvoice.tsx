@@ -15,6 +15,8 @@ import { Plus, Trash2, Printer, Save, Loader2, Banknote, CreditCard } from "luci
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 
+import { api } from "@/lib/api";
+
 interface InvoiceItem {
   id: string;
   productId: string;
@@ -40,8 +42,6 @@ interface Product {
   available_stock: number;
 }
 
-const API_URL = "http://localhost:5000/api";
-
 export default function Sales() {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
@@ -64,7 +64,7 @@ export default function Sales() {
   );
   const [selectedCustomer, setSelectedCustomer] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("cash");
-  const [paymentStatus, setPaymentStatus] = useState("paid");
+  const [manualInvoiceNumber, setManualInvoiceNumber] = useState("");
   const [otherCost, setOtherCost] = useState(0);
 
   useEffect(() => {
@@ -74,11 +74,7 @@ export default function Sales() {
 
   const fetchCustomers = async () => {
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/partners?type=customer`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await response.json();
+      const data = await api.get("/partners?type=customer");
       if (data.success) {
         setCustomers(data.data);
       }
@@ -95,11 +91,7 @@ export default function Sales() {
   const fetchProducts = async () => {
     setIsLoading(true);
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/production/finished-products`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await response.json();
+      const data = await api.get("/production/finished-products");
       if (data.success) {
         setProducts(data.data);
       }
@@ -215,29 +207,19 @@ export default function Sales() {
     setIsLoading(true);
 
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/sales`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          sale_date: invoiceDate,
-          customer_id: parseInt(selectedCustomer),
-          payment_method: paymentMethod,
-          payment_status: paymentStatus,
-          discount_amount: 0,
-          tax_amount: otherCost, // Using other cost as tax/additional charges
-          items: validItems.map((item) => ({
-            product_id: parseInt(item.productId),
-            quantity: item.qty,
-            unit_price: item.unitPrice,
-          })),
-        }),
+      const data = await api.post("/sales", {
+        sale_date: invoiceDate,
+        customer_id: parseInt(selectedCustomer),
+        payment_method: paymentMethod,
+        manual_invoice_number: manualInvoiceNumber.trim() || undefined,
+        discount_amount: 0,
+        tax_amount: otherCost, // Using other cost as tax/additional charges
+        items: validItems.map((item) => ({
+          product_id: parseInt(item.productId),
+          quantity: item.qty,
+          unit_price: item.unitPrice,
+        })),
       });
-
-      const data = await response.json();
 
       if (data.success) {
         toast({
@@ -259,7 +241,7 @@ export default function Sales() {
         ]);
         setSelectedCustomer("");
         setPaymentMethod("cash");
-        setPaymentStatus("paid");
+        setManualInvoiceNumber("");
         setOtherCost(0);
         setInvoiceDate(new Date().toISOString().split("T")[0]);
 
@@ -297,7 +279,7 @@ export default function Sales() {
               <div className="flex items-center justify-between">
                 <CardTitle>New Invoice</CardTitle>
                 <span className="font-mono text-sm text-muted-foreground">
-                  INV-2024-0090
+                  {manualInvoiceNumber.trim() || "INV-2026-XXXX (Auto)"}
                 </span>
               </div>
             </CardHeader>
@@ -313,7 +295,19 @@ export default function Sales() {
                       onChange={(e) => setInvoiceDate(e.target.value)}
                     />
                   </div>
-                  <div className="space-y-2 md:col-span-2">
+                  <div className="space-y-2">
+                    <Label>Invoice Number (Optional)</Label>
+                    <Input
+                      type="text"
+                      placeholder="Leave empty for auto-generated"
+                      value={manualInvoiceNumber}
+                      onChange={(e) => setManualInvoiceNumber(e.target.value)}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Auto format: INV-2026-0001
+                    </p>
+                  </div>
+                  <div className="space-y-2">
                     <Label>Customer *</Label>
                     <Select
                       value={selectedCustomer}
@@ -478,54 +472,30 @@ export default function Sales() {
                 </div>
 
                 {/* Payment Information */}
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label>Payment Method *</Label>
-                    <Select
-                      value={paymentMethod}
-                      onValueChange={(value) => {
-                        setPaymentMethod(value);
-                        if (value === "cash") {
-                          setPaymentStatus("paid");
-                        }
-                      }}
-                    >
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="cash">
-                          <div className="flex items-center gap-2">
-                            <Banknote className="h-4 w-4" />
-                            Cash
-                          </div>
-                        </SelectItem>
-                        <SelectItem value="credit">
-                          <div className="flex items-center gap-2">
-                            <CreditCard className="h-4 w-4" />
-                            Credit
-                          </div>
-                        </SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  {paymentMethod === "credit" && (
-                    <div className="space-y-2">
-                      <Label>Payment Status</Label>
-                      <Select
-                        value={paymentStatus}
-                        onValueChange={setPaymentStatus}
-                      >
-                        <SelectTrigger>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="paid">Paid</SelectItem>
-                          <SelectItem value="pending">Pending</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  )}
+                <div className="space-y-2">
+                  <Label>Payment Method *</Label>
+                  <Select
+                    value={paymentMethod}
+                    onValueChange={setPaymentMethod}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="cash">
+                        <div className="flex items-center gap-2">
+                          <Banknote className="h-4 w-4" />
+                          Cash
+                        </div>
+                      </SelectItem>
+                      <SelectItem value="credit">
+                        <div className="flex items-center gap-2">
+                          <CreditCard className="h-4 w-4" />
+                          Credit
+                        </div>
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
 
                 {/* Totals */}

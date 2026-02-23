@@ -1,3 +1,5 @@
+import { useState, useEffect } from "react";
+import { api } from "@/lib/api";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { StatCard } from "@/components/dashboard/StatCard";
 import { MachineStatusCard } from "@/components/dashboard/MachineStatusCard";
@@ -11,111 +13,127 @@ import {
   AlertTriangle,
   FileText,
   Truck,
+  Loader2,
 } from "lucide-react";
 
-const lowStockItems = [
-  { name: "PP Virgin", code: "PP-001", currentStock: 45, reorderLevel: 100, unit: "kg" },
-  { name: "Blue Masterbatch", code: "COLOR-BLUE-002", currentStock: 8, reorderLevel: 20, unit: "kg" },
-  { name: "Polythene Bags", code: "PACK-001", currentStock: 150, reorderLevel: 500, unit: "pcs" },
-];
-
-const recentJobs = [
-  {
-    id: "1",
-    jobNumber: "JOB-2024-0145",
-    date: "2024-01-13",
-    machine: "Machine 1",
-    mold: "Baby Plate",
-    product: "Baby Plate Red",
-    goodQty: 450,
-    damageQty: 12,
-    operator: "John Smith",
-  },
-  {
-    id: "2",
-    jobNumber: "JOB-2024-0144",
-    date: "2024-01-13",
-    machine: "Machine 2",
-    mold: "Container Lid",
-    product: "500ml Container Lid",
-    goodQty: 820,
-    damageQty: 8,
-    operator: "Mike Johnson",
-  },
-  {
-    id: "3",
-    jobNumber: "JOB-2024-0143",
-    date: "2024-01-13",
-    machine: "Machine 1",
-    mold: "Water Bottle Cap",
-    product: "Blue Bottle Cap",
-    goodQty: 1200,
-    damageQty: 25,
-    operator: "Sarah Williams",
-  },
-];
-
 export default function Dashboard() {
+  const [stats, setStats] = useState<any>(null);
+  const [machines, setMachines] = useState<any[]>([]);
+  const [lowStock, setLowStock] = useState<any[]>([]);
+  const [recentJobs, setRecentJobs] = useState<any[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+
+  useEffect(() => {
+    fetchDashboardData();
+  }, []);
+
+  const fetchDashboardData = async () => {
+    setIsLoading(true);
+    try {
+      // Fetch data in parallel
+      const [machinesData, inventoryData, productionData] = await Promise.all([
+        api.get("/machines"),
+        api.get("/reports/inventory"),
+        api.get("/production"),
+      ]);
+
+      if (machinesData.success) setMachines(machinesData.data);
+
+      // Handle inventory/low stock
+      // This is dynamic based on what we have in backend
+
+      if (productionData.success) {
+        setRecentJobs(productionData.data.slice(0, 5));
+      }
+
+    } catch (error) {
+      console.error("Dashboard fetch error:", error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   return (
     <AppLayout title="Dashboard" subtitle="Welcome back! Here's your factory overview.">
-      {/* Stats Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-6">
-        <StatCard
-          title="Today's Production"
-          value="2,470"
-          subtitle="units produced"
-          icon={Factory}
-          trend={{ value: 12, isPositive: true }}
-          variant="success"
-        />
-        <StatCard
-          title="Raw Material Used"
-          value="185 kg"
-          subtitle="across all machines"
-          icon={Package}
-          variant="default"
-        />
-        <StatCard
-          title="Pending Orders"
-          value="8"
-          subtitle="awaiting delivery"
-          icon={Truck}
-          variant="warning"
-        />
-        <StatCard
-          title="Pending Invoices"
-          value="Rs. 45,200"
-          subtitle="3 invoices due"
-          icon={FileText}
-          variant="danger"
-        />
-      </div>
-
-      {/* Machine Status & Low Stock */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
-        <div className="lg:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-6">
-          <MachineStatusCard
-            name="Machine 1"
-            code="MCH-001"
-            status="running"
-            currentJob="JOB-2024-0145"
-            uptime="6h 23m"
-          />
-          <MachineStatusCard
-            name="Machine 2"
-            code="MCH-002"
-            status="idle"
-            uptime="2h 15m"
-          />
+      {isLoading ? (
+        <div className="flex justify-center items-center py-24">
+          <Loader2 className="h-12 w-12 animate-spin text-primary" />
         </div>
-        <LowStockAlert items={lowStockItems} />
-      </div>
+      ) : (
+        <>
+          {/* Stats Grid */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-6">
+            <StatCard
+              title="Today's Production"
+              value="0"
+              subtitle="units produced"
+              icon={Factory}
+              variant="success"
+            />
+            <StatCard
+              title="Raw Material Used"
+              value="0 kg"
+              subtitle="across all machines"
+              icon={Package}
+              variant="default"
+            />
+            <StatCard
+              title="Pending Orders"
+              value="0"
+              subtitle="awaiting delivery"
+              icon={Truck}
+              variant="warning"
+            />
+            <StatCard
+              title="Pending Invoices"
+              value="Rs. 0"
+              subtitle="0 invoices due"
+              icon={FileText}
+              variant="danger"
+            />
+          </div>
 
-      {/* Chart & Recent Jobs */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <ProductionChart />
-        <RecentProductionTable jobs={recentJobs} />
-      </div>
+          {/* Machine Status & Low Stock */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+            <div className="lg:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-6">
+              {machines.length === 0 ? (
+                <div className="col-span-full p-8 text-center border rounded-lg bg-card text-muted-foreground">
+                  No machines configured.
+                </div>
+              ) : (
+                machines.slice(0, 4).map((machine) => (
+                  <MachineStatusCard
+                    key={machine.id}
+                    name={machine.name}
+                    code={machine.code}
+                    status={machine.status || "idle"}
+                    uptime="-"
+                  />
+                ))
+              )}
+            </div>
+            <LowStockAlert items={[]} />
+          </div>
+
+          {/* Chart & Recent Jobs */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <ProductionChart />
+            <RecentProductionTable
+              jobs={recentJobs.map(job => ({
+                id: job.id.toString(),
+                jobNumber: job.job_number,
+                date: job.job_date,
+                machine: job.machine_name,
+                mold: job.mold_name,
+                product: job.product_name,
+                goodQty: job.good_qty,
+                damageQty: job.damage_qty,
+                operator: job.operator_name
+              }))}
+            />
+          </div>
+        </>
+      )}
     </AppLayout>
   );
 }

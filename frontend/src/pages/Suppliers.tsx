@@ -29,6 +29,8 @@ import { Plus, Search, Edit2, Phone, Mail, MapPin, Loader2, Building2, Users, Tr
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 
+import { api } from "@/lib/api";
+
 interface Partner {
   id: number;
   name: string;
@@ -42,8 +44,6 @@ interface Partner {
   supplier_status: "active" | "inactive";
   customer_status: "active" | "inactive";
 }
-
-const API_URL = "http://localhost:5000/api";
 
 export default function Suppliers() {
   const [partners, setPartners] = useState<Partner[]>([]);
@@ -74,20 +74,13 @@ export default function Suppliers() {
   const fetchPartners = async () => {
     setIsLoading(true);
     try {
-      const token = localStorage.getItem("token");
-      let url = `${API_URL}/partners`;
+      let endpoint = "/partners";
 
       if (filterType !== "all") {
-        url += `?type=${filterType}`;
+        endpoint += `?type=${filterType}`;
       }
 
-      const response = await fetch(url, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
-
-      const data = await response.json();
+      const data = await api.get(endpoint);
 
       if (data.success) {
         setPartners(data.data);
@@ -120,17 +113,7 @@ export default function Suppliers() {
     setIsSaving(true);
 
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/partners`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(formData),
-      });
-
-      const data = await response.json();
+      const data = await api.post("/partners", formData);
 
       if (data.success) {
         toast({
@@ -167,17 +150,7 @@ export default function Suppliers() {
     setIsSaving(true);
 
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/partners/${selectedPartner.id}`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(formData),
-      });
-
-      const data = await response.json();
+      const data = await api.put(`/partners/${selectedPartner.id}`, formData);
 
       if (data.success) {
         toast({

@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { AppLayout } from "@/components/layout/AppLayout";
+import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -10,64 +11,36 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Plus, Search, Edit2, Phone, Mail, MapPin, Receipt } from "lucide-react";
-
-interface Customer {
-  id: string;
-  name: string;
-  contactPerson: string;
-  phone: string;
-  email: string;
-  address: string;
-  city: string;
-  totalPurchases: number;
-  outstandingDue: number;
-}
-
-const mockCustomers: Customer[] = [
-  {
-    id: "1",
-    name: "Retail Mart Pvt Ltd",
-    contactPerson: "Suresh Patel",
-    phone: "+91 98765 11111",
-    email: "suresh@retailmart.in",
-    address: "MG Road, Shop 45",
-    city: "Mumbai",
-    totalPurchases: 450000,
-    outstandingDue: 12500,
-  },
-  {
-    id: "2",
-    name: "Home Essentials",
-    contactPerson: "Neha Sharma",
-    phone: "+91 87654 22222",
-    email: "neha@homeessentials.com",
-    address: "Market Complex, Unit 12",
-    city: "Delhi",
-    totalPurchases: 280000,
-    outstandingDue: 0,
-  },
-  {
-    id: "3",
-    name: "Kitchen World",
-    contactPerson: "Ravi Gupta",
-    phone: "+91 76543 33333",
-    email: "ravi@kitchenworld.in",
-    address: "Commercial Hub, Floor 2",
-    city: "Bangalore",
-    totalPurchases: 620000,
-    outstandingDue: 45000,
-  },
-];
+import { Plus, Search, Edit2, Phone, Mail, MapPin, Receipt, Loader2 } from "lucide-react";
 
 export default function Customers() {
   const [searchQuery, setSearchQuery] = useState("");
   const [isAddOpen, setIsAddOpen] = useState(false);
+  const [customers, setCustomers] = useState<any[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
 
-  const filteredCustomers = mockCustomers.filter(
+  useEffect(() => {
+    fetchCustomers();
+  }, []);
+
+  const fetchCustomers = async () => {
+    setIsLoading(true);
+    try {
+      const data = await api.get("/partners?type=customer");
+      if (data.success) {
+        setCustomers(data.data);
+      }
+    } catch (error) {
+      console.error("Fetch customers error:", error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const filteredCustomers = customers.filter(
     (customer) =>
-      customer.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      customer.contactPerson.toLowerCase().includes(searchQuery.toLowerCase())
+      customer.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      customer.contact_person?.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
   return (
@@ -131,74 +104,86 @@ export default function Customers() {
       </div>
 
       {/* Customers Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {filteredCustomers.map((customer) => (
-          <div
-            key={customer.id}
-            className="stat-card hover:border-primary/30 transition-colors"
-          >
-            <div className="flex items-start justify-between mb-4">
-              <div>
-                <h3 className="font-semibold text-foreground text-lg">
-                  {customer.name}
-                </h3>
-                <p className="text-sm text-muted-foreground">
-                  {customer.contactPerson}
-                </p>
-              </div>
+      {isLoading ? (
+        <div className="flex justify-center py-12">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {filteredCustomers.length === 0 ? (
+            <div className="col-span-full text-center py-12 text-muted-foreground">
+              No customers found.
             </div>
+          ) : (
+            filteredCustomers.map((customer) => (
+              <div
+                key={customer.id}
+                className="stat-card hover:border-primary/30 transition-colors"
+              >
+                <div className="flex items-start justify-between mb-4">
+                  <div>
+                    <h3 className="font-semibold text-foreground text-lg">
+                      {customer.name}
+                    </h3>
+                    <p className="text-sm text-muted-foreground">
+                      {customer.contact_person}
+                    </p>
+                  </div>
+                </div>
 
-            <div className="space-y-3 mb-4">
-              <div className="flex items-center gap-2 text-sm">
-                <Phone className="h-4 w-4 text-muted-foreground" />
-                <span>{customer.phone}</span>
-              </div>
-              <div className="flex items-center gap-2 text-sm">
-                <Mail className="h-4 w-4 text-muted-foreground" />
-                <span className="text-primary">{customer.email}</span>
-              </div>
-              <div className="flex items-start gap-2 text-sm">
-                <MapPin className="h-4 w-4 text-muted-foreground mt-0.5" />
-                <span className="text-muted-foreground">
-                  {customer.address}, {customer.city}
-                </span>
-              </div>
-            </div>
+                <div className="space-y-3 mb-4">
+                  <div className="flex items-center gap-2 text-sm">
+                    <Phone className="h-4 w-4 text-muted-foreground" />
+                    <span>{customer.phone || 'N/A'}</span>
+                  </div>
+                  <div className="flex items-center gap-2 text-sm">
+                    <Mail className="h-4 w-4 text-muted-foreground" />
+                    <span className="text-primary">{customer.email || 'N/A'}</span>
+                  </div>
+                  <div className="flex items-start gap-2 text-sm">
+                    <MapPin className="h-4 w-4 text-muted-foreground mt-0.5" />
+                    <span className="text-muted-foreground">
+                      {customer.address || 'N/A'}
+                    </span>
+                  </div>
+                </div>
 
-            <div className="p-3 rounded-lg bg-muted/50 mb-4">
-              <div className="flex justify-between text-sm mb-2">
-                <span className="text-muted-foreground">Total Purchases</span>
-                <span className="font-semibold">
-                  Rs. {customer.totalPurchases.toLocaleString()}
-                </span>
-              </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-muted-foreground">Outstanding Due</span>
-                <span
-                  className={
-                    customer.outstandingDue > 0
-                      ? "font-semibold text-destructive"
-                      : "font-semibold text-success"
-                  }
-                >
-                  Rs. {customer.outstandingDue.toLocaleString()}
-                </span>
-              </div>
-            </div>
+                <div className="p-3 rounded-lg bg-muted/50 mb-4">
+                  <div className="flex justify-between text-sm mb-2">
+                    <span className="text-muted-foreground">Total Purchases</span>
+                    <span className="font-semibold">
+                      Rs. {parseFloat(customer.total_purchases || 0).toLocaleString()}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-sm">
+                    <span className="text-muted-foreground">Outstanding Due</span>
+                    <span
+                      className={
+                        parseFloat(customer.outstanding_due || 0) > 0
+                          ? "font-semibold text-destructive"
+                          : "font-semibold text-success"
+                      }
+                    >
+                      Rs. {parseFloat(customer.outstanding_due || 0).toLocaleString()}
+                    </span>
+                  </div>
+                </div>
 
-            <div className="flex justify-end gap-2">
-              <Button variant="outline" size="sm">
-                <Receipt className="h-4 w-4 mr-2" />
-                View Invoices
-              </Button>
-              <Button variant="ghost" size="sm">
-                <Edit2 className="h-4 w-4 mr-2" />
-                Edit
-              </Button>
-            </div>
-          </div>
-        ))}
-      </div>
+                <div className="flex justify-end gap-2">
+                  <Button variant="outline" size="sm">
+                    <Receipt className="h-4 w-4 mr-2" />
+                    View Invoices
+                  </Button>
+                  <Button variant="ghost" size="sm">
+                    <Edit2 className="h-4 w-4 mr-2" />
+                    Edit
+                  </Button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      )}
     </AppLayout>
   );
 }

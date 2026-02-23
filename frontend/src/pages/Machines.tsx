@@ -53,6 +53,7 @@ const statusConfig = {
     dotClass: "bg-destructive",
   },
 };
+import { api } from "@/lib/api";
 
 export default function Machines() {
   const [machines, setMachines] = useState<Machine[]>([]);
@@ -74,14 +75,7 @@ export default function Machines() {
   const fetchMachines = async () => {
     setIsLoading(true);
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/machines`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
-
-      const data = await response.json();
+      const data = await api.get("/machines");
       if (data.success) {
         setMachines(data.data);
       } else {
@@ -113,20 +107,10 @@ export default function Machines() {
     setIsSaving(true);
 
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/machines`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          name: formData.name,
-          status: formData.status,
-        }),
+      const data = await api.post("/machines", {
+        name: formData.name,
+        status: formData.status,
       });
-
-      const data = await response.json();
 
       if (data.success) {
         toast({
@@ -163,17 +147,7 @@ export default function Machines() {
     setIsSaving(true);
 
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/machines/${selectedMachine.id}`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(formData),
-      });
-
-      const data = await response.json();
+      const data = await api.put(`/machines/${selectedMachine.id}`, formData);
 
       if (data.success) {
         toast({
@@ -205,17 +179,7 @@ export default function Machines() {
   // Update machine status
   const handleStatusChange = async (machineId: number, newStatus: string) => {
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/machines/${machineId}/status`, {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ status: newStatus }),
-      });
-
-      const data = await response.json();
+      const data = await api.patch(`/machines/${machineId}/status`, { status: newStatus });
 
       if (data.success) {
         toast({

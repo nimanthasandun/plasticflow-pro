@@ -54,7 +54,7 @@ interface PackingCost {
   created_at: string;
 }
 
-const API_URL = "http://localhost:5000/api";
+import { api } from "@/lib/api";
 
 export default function Packing() {
   const [materials, setMaterials] = useState<PackingMaterial[]>([]);
@@ -80,11 +80,7 @@ export default function Packing() {
   const fetchPackingMaterials = async () => {
     setIsLoading(true);
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/packing/materials`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await response.json();
+      const data = await api.get("/packing/materials");
       if (data.success) {
         setMaterials(data.data);
       }
@@ -102,11 +98,7 @@ export default function Packing() {
 
   const fetchPackingCosts = async () => {
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/packing/costs`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await response.json();
+      const data = await api.get("/packing/costs");
       if (data.success) {
         setPackingCosts(data.data);
       }
@@ -130,22 +122,12 @@ export default function Packing() {
     }
 
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/packing/costs`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          date: formData.date,
-          cost_amount: formData.cost_amount,
-          material_id: parseInt(formData.material_id),
-          notes: formData.notes,
-        }),
+      const data = await api.post("/packing/costs", {
+        date: formData.date,
+        cost_amount: formData.cost_amount,
+        material_id: parseInt(formData.material_id),
+        notes: formData.notes,
       });
-
-      const data = await response.json();
 
       if (data.success) {
         toast({

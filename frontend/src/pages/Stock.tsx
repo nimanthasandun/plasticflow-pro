@@ -57,7 +57,7 @@ interface ProductionOutput {
   created_at: string;
 }
 
-const API_URL = "http://localhost:5000/api";
+import { api } from "@/lib/api";
 
 const typeLabels = {
   virgin: { label: "Virgin", className: "bg-primary/10 text-primary" },
@@ -96,15 +96,8 @@ export default function Stock() {
   const fetchStock = async () => {
     setIsLoading(true);
     try {
-      const token = localStorage.getItem("token");
-      const url = `${API_URL}/materials${typeFilter !== 'all' ? `?type=${typeFilter}` : ''}`;
-      const response = await fetch(url, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
-
-      const data = await response.json();
+      const endpoint = `/materials${typeFilter !== 'all' ? `?type=${typeFilter}` : ''}`;
+      const data = await api.get(endpoint);
       if (data.success) {
         setStockItems(data.data);
       }
@@ -141,25 +134,12 @@ export default function Stock() {
     setIsSaving(true);
 
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(
-        `${API_URL}/materials/${selectedItem.id}`,
-        {
-          method: "PUT",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            name: selectedItem.name,
-            type: selectedItem.type,
-            unit: selectedItem.unit,
-            reorder_level: newReorderLevel,
-          }),
-        }
-      );
-
-      const data = await response.json();
+      const data = await api.put(`/materials/${selectedItem.id}`, {
+        name: selectedItem.name,
+        type: selectedItem.type,
+        unit: selectedItem.unit,
+        reorder_level: newReorderLevel,
+      });
 
       if (data.success) {
         toast({
@@ -190,11 +170,7 @@ export default function Stock() {
   // Fetch finished products
   const fetchFinishedProducts = async () => {
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/packing/finished-products`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await response.json();
+      const data = await api.get("/packing/finished-products");
       if (data.success) {
         setFinishedProducts(data.data);
       }
@@ -206,11 +182,7 @@ export default function Stock() {
   // Fetch production outputs
   const fetchProductionOutputs = async () => {
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/packing/production-outputs`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await response.json();
+      const data = await api.get("/packing/production-outputs");
       if (data.success) {
         setProductionOutputs(data.data);
       }
@@ -236,24 +208,14 @@ export default function Stock() {
     setIsSaving(true);
 
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/packing/production-outputs`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          date: productionForm.date,
-          packing_material_id: parseInt(productionForm.packing_material_id),
-          product_id: parseInt(productionForm.product_id),
-          product_quantity: productionForm.product_quantity,
-          cost: productionForm.cost,
-          notes: productionForm.notes,
-        }),
+      const data = await api.post("/packing/production-outputs", {
+        date: productionForm.date,
+        packing_material_id: parseInt(productionForm.packing_material_id),
+        product_id: parseInt(productionForm.product_id),
+        product_quantity: productionForm.product_quantity,
+        cost: productionForm.cost,
+        notes: productionForm.notes,
       });
-
-      const data = await response.json();
 
       if (data.success) {
         toast({

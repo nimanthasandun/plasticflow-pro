@@ -55,8 +55,12 @@ interface SaleItem {
     stock_available: number;
 }
 
+import { api } from "@/lib/api";
+
 interface Sale {
     id: number;
+    invoice_number: string;
+    manual_invoice_number: string | null;
     sale_date: string;
     customer_name: string;
     total_amount: number;
@@ -70,8 +74,6 @@ interface Sale {
         total: number;
     }[];
 }
-
-const API_URL = "http://localhost:5000/api";
 
 export default function SalesRecords() {
     const [customers, setCustomers] = useState<Customer[]>([]);
@@ -92,7 +94,7 @@ export default function SalesRecords() {
         sale_date: new Date().toISOString().split("T")[0],
         customer_id: "",
         payment_method: "cash",
-        payment_status: "paid",
+        manual_invoice_number: "",
         notes: "",
     });
 
@@ -117,11 +119,7 @@ export default function SalesRecords() {
 
     const fetchCustomers = async () => {
         try {
-            const token = localStorage.getItem("token");
-            const response = await fetch(`${API_URL}/partners?type=customer`, {
-                headers: { Authorization: `Bearer ${token}` },
-            });
-            const data = await response.json();
+            const data = await api.get("/partners?type=customer");
             if (data.success) {
                 setCustomers(data.data);
             }
@@ -132,11 +130,7 @@ export default function SalesRecords() {
 
     const fetchProducts = async () => {
         try {
-            const token = localStorage.getItem("token");
-            const response = await fetch(`${API_URL}/production/finished-products`, {
-                headers: { Authorization: `Bearer ${token}` },
-            });
-            const data = await response.json();
+            const data = await api.get("/production/finished-products");
             if (data.success) {
                 setProducts(data.data);
             }
@@ -148,11 +142,7 @@ export default function SalesRecords() {
     const fetchSales = async () => {
         setIsLoading(true);
         try {
-            const token = localStorage.getItem("token");
-            const response = await fetch(`${API_URL}/sales`, {
-                headers: { Authorization: `Bearer ${token}` },
-            });
-            const data = await response.json();
+            const data = await api.get("/sales");
             if (data.success) {
                 setSales(data.data);
             }
@@ -165,11 +155,7 @@ export default function SalesRecords() {
 
     const fetchStats = async () => {
         try {
-            const token = localStorage.getItem("token");
-            const response = await fetch(`${API_URL}/sales/stats`, {
-                headers: { Authorization: `Bearer ${token}` },
-            });
-            const data = await response.json();
+            const data = await api.get("/sales/stats");
             if (data.success) {
                 setStats(data.data);
             }
@@ -262,28 +248,18 @@ export default function SalesRecords() {
         }
 
         try {
-            const token = localStorage.getItem("token");
-            const response = await fetch(`${API_URL}/sales`, {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    Authorization: `Bearer ${token}`,
-                },
-                body: JSON.stringify({
-                    sale_date: formData.sale_date,
-                    customer_id: formData.customer_id ? parseInt(formData.customer_id) : null,
-                    payment_method: formData.payment_method,
-                    payment_status: formData.payment_status,
-                    notes: formData.notes,
-                    items: validItems.map((item) => ({
-                        product_id: parseInt(item.product_id),
-                        quantity: item.quantity,
-                        unit_price: item.unit_price,
-                    })),
-                }),
+            const data = await api.post("/sales", {
+                sale_date: formData.sale_date,
+                customer_id: formData.customer_id ? parseInt(formData.customer_id) : null,
+                payment_method: formData.payment_method,
+                manual_invoice_number: formData.manual_invoice_number.trim() || undefined,
+                notes: formData.notes,
+                items: validItems.map((item) => ({
+                    product_id: parseInt(item.product_id),
+                    quantity: item.quantity,
+                    unit_price: item.unit_price,
+                })),
             });
-
-            const data = await response.json();
 
             if (data.success) {
                 toast({
@@ -319,7 +295,7 @@ export default function SalesRecords() {
             sale_date: new Date().toISOString().split("T")[0],
             customer_id: "",
             payment_method: "cash",
-            payment_status: "paid",
+            manual_invoice_number: "",
             notes: "",
         });
         setItems([
@@ -413,11 +389,11 @@ export default function SalesRecords() {
                                 <TableHeader>
                                     <TableRow>
                                         <TableHead>Date</TableHead>
+                                        <TableHead>Invoice #</TableHead>
                                         <TableHead>Customer</TableHead>
                                         <TableHead>Items</TableHead>
                                         <TableHead className="text-right">Amount</TableHead>
                                         <TableHead>Payment</TableHead>
-                                        <TableHead>Status</TableHead>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
@@ -432,6 +408,9 @@ export default function SalesRecords() {
                                             <TableRow key={sale.id}>
                                                 <TableCell className="font-medium">
                                                     {format(new Date(sale.sale_date), "MMM dd, yyyy")}
+                                                </TableCell>
+                                                <TableCell className="font-mono text-sm">
+                                                    {sale.manual_invoice_number || sale.invoice_number}
                                                 </TableCell>
                                                 <TableCell>{sale.customer_name || "Walk-in Customer"}</TableCell>
                                                 <TableCell className="text-sm text-muted-foreground">
@@ -455,18 +434,6 @@ export default function SalesRecords() {
                                                             <CreditCard className="h-3 w-3" />
                                                         )}
                                                         {sale.payment_method.toUpperCase()}
-                                                    </span>
-                                                </TableCell>
-                                                <TableCell>
-                                                    <span
-                                                        className={cn(
-                                                            "status-badge",
-                                                            sale.payment_status === "paid"
-                                                                ? "status-badge-success"
-                                                                : "status-badge-warning"
-                                                        )}
-                                                    >
-                                                        {sale.payment_status === "paid" ? "Paid" : "Pending"}
                                                     </span>
                                                 </TableCell>
                                             </TableRow>
@@ -500,23 +467,36 @@ export default function SalesRecords() {
                                 />
                             </div>
                             <div className="space-y-2">
-                                <Label>Customer (Optional)</Label>
-                                <Select
-                                    value={formData.customer_id}
-                                    onValueChange={(value) => setFormData({ ...formData, customer_id: value })}
-                                >
-                                    <SelectTrigger>
-                                        <SelectValue placeholder="Walk-in customer" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {customers.map((customer) => (
-                                            <SelectItem key={customer.id} value={customer.id.toString()}>
-                                                {customer.name}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
+                                <Label>Invoice Number (Optional)</Label>
+                                <Input
+                                    type="text"
+                                    placeholder="Leave empty for auto-generated"
+                                    value={formData.manual_invoice_number}
+                                    onChange={(e) => setFormData({ ...formData, manual_invoice_number: e.target.value })}
+                                />
+                                <p className="text-xs text-muted-foreground">
+                                    Auto-generated format: INV-2026-0001
+                                </p>
                             </div>
+                        </div>
+
+                        <div className="space-y-2">
+                            <Label>Customer (Optional)</Label>
+                            <Select
+                                value={formData.customer_id}
+                                onValueChange={(value) => setFormData({ ...formData, customer_id: value })}
+                            >
+                                <SelectTrigger>
+                                    <SelectValue placeholder="Walk-in customer" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {customers.map((customer) => (
+                                        <SelectItem key={customer.id} value={customer.id.toString()}>
+                                            {customer.name}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
                         </div>
 
                         {/* Items */}
@@ -614,45 +594,20 @@ export default function SalesRecords() {
                             </div>
                         </div>
 
-                        <div className="grid grid-cols-2 gap-4">
-                            <div className="space-y-2">
-                                <Label>Payment Method *</Label>
-                                <Select
-                                    value={formData.payment_method}
-                                    onValueChange={(value) =>
-                                        setFormData({
-                                            ...formData,
-                                            payment_method: value,
-                                            payment_status: value === "cash" ? "paid" : formData.payment_status,
-                                        })
-                                    }
-                                >
-                                    <SelectTrigger>
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="cash">Cash</SelectItem>
-                                        <SelectItem value="credit">Credit</SelectItem>
-                                    </SelectContent>
-                                </Select>
-                            </div>
-                            {formData.payment_method === "credit" && (
-                                <div className="space-y-2">
-                                    <Label>Payment Status</Label>
-                                    <Select
-                                        value={formData.payment_status}
-                                        onValueChange={(value) => setFormData({ ...formData, payment_status: value })}
-                                    >
-                                        <SelectTrigger>
-                                            <SelectValue />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value="paid">Paid</SelectItem>
-                                            <SelectItem value="pending">Pending</SelectItem>
-                                        </SelectContent>
-                                    </Select>
-                                </div>
-                            )}
+                        <div className="space-y-2">
+                            <Label>Payment Method *</Label>
+                            <Select
+                                value={formData.payment_method}
+                                onValueChange={(value) => setFormData({ ...formData, payment_method: value })}
+                            >
+                                <SelectTrigger>
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="cash">Cash</SelectItem>
+                                    <SelectItem value="credit">Credit</SelectItem>
+                                </SelectContent>
+                            </Select>
                         </div>
 
                         <div className="space-y-2">

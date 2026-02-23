@@ -59,7 +59,7 @@ interface Supplier {
   name: string;
 }
 
-const API_URL = "http://localhost:5000/api";
+import { api } from "@/lib/api";
 
 const typeLabels = {
   virgin: { label: "Virgin", className: "bg-primary/10 text-primary" },
@@ -111,14 +111,7 @@ export default function Materials() {
   const fetchTransactions = async () => {
     setIsLoading(true);
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/materials/all-transactions`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
-
-      const data = await response.json();
+      const data = await api.get("/materials/all-transactions");
       if (data.success) {
         setTransactions(data.data);
       }
@@ -137,15 +130,8 @@ export default function Materials() {
   // Fetch materials
   const fetchMaterials = async () => {
     try {
-      const token = localStorage.getItem("token");
-      const url = `${API_URL}/materials${typeFilter !== 'all' ? `?type=${typeFilter}` : ''}`;
-      const response = await fetch(url, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
-
-      const data = await response.json();
+      const endpoint = `/materials${typeFilter !== 'all' ? `?type=${typeFilter}` : ''}`;
+      const data = await api.get(endpoint);
       if (data.success) {
         setMaterials(data.data);
       }
@@ -157,14 +143,7 @@ export default function Materials() {
   // Fetch suppliers
   const fetchSuppliers = async () => {
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/partners?type=supplier`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
-
-      const data = await response.json();
+      const data = await api.get("/partners?type=supplier");
       if (data.success) {
         setSuppliers(data.data);
       }
@@ -185,22 +164,12 @@ export default function Materials() {
     setIsSaving(true);
 
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/materials`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          name: newMaterialName,
-          type: newMaterialType,
-          unit: newMaterialUnit,
-          reorder_level: newMaterialReorderLevel,
-        }),
+      const data = await api.post("/materials", {
+        name: newMaterialName,
+        type: newMaterialType,
+        unit: newMaterialUnit,
+        reorder_level: newMaterialReorderLevel,
       });
-
-      const data = await response.json();
 
       if (data.success) {
         toast({
@@ -235,28 +204,15 @@ export default function Materials() {
     setIsSaving(true);
 
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(
-        `${API_URL}/materials/${selectedMaterialId}/add-stock`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            quantity: inventoryQuantity,
-            purchase_price: inventoryPrice,
-            payment_method: inventoryPaymentMethod,
-            supplier_id: inventorySupplierId || null,
-            transaction_date: inventoryDate,
-            inventory_number: inventoryNumber || null,
-            notes: inventoryNotes,
-          }),
-        }
-      );
-
-      const data = await response.json();
+      const data = await api.post(`/materials/${selectedMaterialId}/add-stock`, {
+        quantity: inventoryQuantity,
+        purchase_price: inventoryPrice,
+        payment_method: inventoryPaymentMethod,
+        supplier_id: inventorySupplierId || null,
+        transaction_date: inventoryDate,
+        inventory_number: inventoryNumber || null,
+        notes: inventoryNotes,
+      });
 
       if (data.success) {
         toast({
@@ -293,27 +249,14 @@ export default function Materials() {
     setIsSaving(true);
 
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(
-        `${API_URL}/materials/transactions/${selectedTransaction.id}`,
-        {
-          method: "PUT",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            quantity: editQuantity,
-            purchase_price: editPrice,
-            payment_method: editPaymentMethod,
-            supplier_id: editSupplierId || null,
-            transaction_date: editDate,
-            notes: editNotes,
-          }),
-        }
-      );
-
-      const data = await response.json();
+      const data = await api.put(`/materials/transactions/${selectedTransaction.id}`, {
+        quantity: editQuantity,
+        purchase_price: editPrice,
+        payment_method: editPaymentMethod,
+        supplier_id: editSupplierId || null,
+        transaction_date: editDate,
+        notes: editNotes,
+      });
 
       if (data.success) {
         toast({
@@ -347,18 +290,7 @@ export default function Materials() {
     if (!confirm("Are you sure you want to delete this transaction?")) return;
 
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(
-        `${API_URL}/materials/transactions/${transactionId}`,
-        {
-          method: "DELETE",
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
-
-      const data = await response.json();
+      const data = await api.delete(`/materials/transactions/${transactionId}`);
 
       if (data.success) {
         toast({

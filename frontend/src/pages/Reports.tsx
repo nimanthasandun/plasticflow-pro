@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/table";
 import { Loader2, Download, TrendingUp, Package, DollarSign } from "lucide-react";
 
-const API_URL = "http://localhost:5000/api";
+import { api } from "@/lib/api";
 
 export default function Reports() {
   const [activeTab, setActiveTab] = useState("production");
@@ -40,12 +40,9 @@ export default function Reports() {
   const fetchProductionReport = async () => {
     setIsLoading(true);
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(
-        `${API_URL}/reports/production?start_date=${dateRange.start_date}&end_date=${dateRange.end_date}`,
-        { headers: { Authorization: `Bearer ${token}` } }
+      const data = await api.get(
+        `/reports/production?start_date=${dateRange.start_date}&end_date=${dateRange.end_date}`
       );
-      const data = await response.json();
       if (data.success) setProductionData(data.data);
     } catch (error) {
       console.error("Fetch production report error:", error);
@@ -57,12 +54,9 @@ export default function Reports() {
   const fetchSalesReport = async () => {
     setIsLoading(true);
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(
-        `${API_URL}/reports/sales?start_date=${dateRange.start_date}&end_date=${dateRange.end_date}`,
-        { headers: { Authorization: `Bearer ${token}` } }
+      const data = await api.get(
+        `/reports/sales?start_date=${dateRange.start_date}&end_date=${dateRange.end_date}`
       );
-      const data = await response.json();
       if (data.success) setSalesData(data.data);
     } catch (error) {
       console.error("Fetch sales report error:", error);
@@ -74,11 +68,7 @@ export default function Reports() {
   const fetchInventoryReport = async () => {
     setIsLoading(true);
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/reports/inventory`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await response.json();
+      const data = await api.get("/reports/inventory");
       if (data.success) setInventoryData(data.data);
     } catch (error) {
       console.error("Fetch inventory report error:", error);
@@ -90,11 +80,7 @@ export default function Reports() {
   const fetchFinancialSummary = async () => {
     setIsLoading(true);
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/reports/financial`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await response.json();
+      const data = await api.get("/reports/financial");
       if (data.success) setFinancialData(data.data);
     } catch (error) {
       console.error("Fetch financial summary error:", error);
