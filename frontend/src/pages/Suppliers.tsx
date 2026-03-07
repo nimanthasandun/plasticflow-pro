@@ -265,7 +265,6 @@ export default function Suppliers() {
             <TabsTrigger value="all">All</TabsTrigger>
             <TabsTrigger value="supplier">Suppliers</TabsTrigger>
             <TabsTrigger value="customer">Customers</TabsTrigger>
-            <TabsTrigger value="both">Both</TabsTrigger>
           </TabsList>
         </Tabs>
 

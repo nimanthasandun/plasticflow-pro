@@ -156,3 +156,55 @@ exports.getMaintenanceStats = async (req, res) => {
         });
     }
 };
+
+// @desc    Update a maintenance record (status, notes, etc.)
+// @route   PUT /api/maintenance/:id
+// @access  Private
+exports.updateMaintenanceRecord = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const {
+            status,
+            description,
+            cost,
+            performed_by,
+            next_maintenance_date,
+            notes,
+            maintenance_date,
+            maintenance_type
+        } = req.body;
+
+        const [existing] = await db.query('SELECT id FROM maintenance_records WHERE id = ?', [id]);
+        if (existing.length === 0) {
+            return res.status(404).json({ success: false, message: 'Maintenance record not found' });
+        }
+
+        await db.query(`
+      UPDATE maintenance_records SET
+        status = COALESCE(?, status),
+        description = COALESCE(?, description),
+        cost = COALESCE(?, cost),
+        performed_by = COALESCE(?, performed_by),
+        next_maintenance_date = COALESCE(?, next_maintenance_date),
+        notes = COALESCE(?, notes),
+        maintenance_date = COALESCE(?, maintenance_date),
+        maintenance_type = COALESCE(?, maintenance_type)
+      WHERE id = ?
+    `, [status || null, description || null, cost ?? null, performed_by || null,
+        next_maintenance_date || null, notes || null, maintenance_date || null,
+        maintenance_type || null, id]);
+
+        const [record] = await db.query(`
+      SELECT mr.*, m.name as machine_name, m.code as machine_code
+      FROM maintenance_records mr
+      LEFT JOIN machines m ON mr.machine_id = m.id
+      WHERE mr.id = ?
+    `, [id]);
+
+        res.status(200).json({ success: true, message: 'Record updated', data: record[0] });
+    } catch (error) {
+        console.error('Update maintenance record error:', error);
+        res.status(500).json({ success: false, message: 'Error updating maintenance record' });
+    }
+};
+

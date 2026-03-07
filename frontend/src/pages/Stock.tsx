@@ -329,7 +329,7 @@ export default function Stock() {
           <Download className="h-4 w-4 mr-2" />
           Export
         </Button>
-        <Button onClick={() => setIsProductionOutputOpen(true)}>
+        <Button onClick={() => setIsProductionOutputOpen(true)} className="hidden">
           <Plus className="h-4 w-4 mr-2" />
           Record Production Output
         </Button>

@@ -34,7 +34,7 @@ const navigation: NavItem[] = [
     icon: Truck,
     children: [
       { label: "Partners List", href: "/suppliers" },
-      { label: "Accounts Ledger", href: "/accounts-ledger" },
+      { label: "Partners Accounts", href: "/accounts-ledger" },
     ],
   },
   {
@@ -59,7 +59,6 @@ const navigation: NavItem[] = [
       { label: "Damage Report", href: "/damage-report" },
     ],
   },
-  { label: "Packing", href: "/packing", icon: PackageCheck },
   {
     label: "Sales & Invoice",
     href: "/create-invoice",
@@ -69,9 +68,8 @@ const navigation: NavItem[] = [
       { label: "Sales Records", href: "/sales-records" },
     ],
   },
-  { label: "Reports", href: "/reports", icon: BarChart3 },
+
   { label: "Maintenance", href: "/maintenance", icon: Wrench },
-  { label: "Settings", href: "/settings", icon: Settings },
 ];
 
 export function Sidebar() {

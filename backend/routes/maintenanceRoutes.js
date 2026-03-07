@@ -3,7 +3,8 @@ const router = express.Router();
 const {
     getMaintenanceRecords,
     createMaintenanceRecord,
-    getMaintenanceStats
+    getMaintenanceStats,
+    updateMaintenanceRecord
 } = require('../controllers/maintenanceController');
 const { protect } = require('../middleware/authMiddleware');
 
@@ -13,5 +14,7 @@ router.get('/stats', getMaintenanceStats);
 router.route('/')
     .get(getMaintenanceRecords)
     .post(createMaintenanceRecord);
+router.put('/:id', updateMaintenanceRecord);
 
 module.exports = router;
+
