@@ -113,7 +113,7 @@ export default function Maintenance() {
     maintenance_date: new Date().toISOString().split("T")[0],
     maintenance_type: "routine",
     description: "Maintenance",
-    cost: 0,
+    cost: "",
     performed_by: "",
     next_maintenance_date: "",
     status: "completed",
@@ -162,6 +162,7 @@ export default function Maintenance() {
       const data = await api.post("/maintenance", {
         ...formData,
         machine_id: parseInt(formData.machine_id),
+        cost: parseFloat(formData.cost.toString()) || 0,
         description: formData.notes || "Maintenance",
       });
       if (data.success) {
@@ -183,7 +184,11 @@ export default function Maintenance() {
     if (!selectedRecord) return;
     setIsSaving(true);
     try {
-      const data = await api.put(`/maintenance/${selectedRecord.id}`, formData);
+      const data = await api.put(`/maintenance/${selectedRecord.id}`, {
+        ...formData,
+        machine_id: parseInt(formData.machine_id),
+        cost: parseFloat(formData.cost.toString()) || 0,
+      });
       if (data.success) {
         toast({ title: "Success", description: "Record updated" });
         setIsEditOpen(false);
@@ -218,7 +223,7 @@ export default function Maintenance() {
       maintenance_date: record.maintenance_date?.slice(0, 10) || "",
       maintenance_type: record.maintenance_type,
       description: record.description,
-      cost: record.cost,
+      cost: record.cost ? record.cost.toString() : "",
       performed_by: record.performed_by || "",
       next_maintenance_date: record.next_maintenance_date?.slice(0, 10) || "",
       status: record.status,
@@ -243,12 +248,9 @@ export default function Maintenance() {
   const filteredRecords = records.filter(r => {
     const matchSearch =
       r.machine_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      r.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (r.performed_by || "").toLowerCase().includes(searchQuery.toLowerCase());
+      r.description.toLowerCase().includes(searchQuery.toLowerCase());
     const matchMachine = filterMachine === "all" || r.machine_id.toString() === filterMachine;
-    const matchStatus = filterStatus === "all" || r.status === filterStatus;
-    const matchType = filterType === "all" || r.maintenance_type === filterType;
-    return matchSearch && matchMachine && matchStatus && matchType;
+    return matchSearch && matchMachine;
   });
 
   const fmt = (n: number | string) =>
@@ -277,13 +279,16 @@ export default function Maintenance() {
       <div className="space-y-2">
         <Label>Cost (Rs.)</Label>
         <Input
-          type="number"
-          step="0.01"
-          min="0"
+          type="text"
           placeholder="0.00"
-          value={formData.cost || ""}
-          onChange={e => setFormData({ ...formData, cost: parseFloat(e.target.value) || 0 })}
-          onWheel={e => e.currentTarget.blur()}
+          value={formData.cost}
+          onChange={e => {
+            const val = e.target.value;
+            // Only allow numbers and up to one decimal point
+            if (val === "" || /^\d*\.?\d*$/.test(val)) {
+              setFormData({ ...formData, cost: val });
+            }
+          }}
           onFocus={e => e.currentTarget.select()}
         />
       </div>
@@ -379,26 +384,6 @@ export default function Maintenance() {
           </SelectContent>
         </Select>
 
-        <Select value={filterStatus} onValueChange={setFilterStatus}>
-          <SelectTrigger className="w-40"><SelectValue placeholder="All Statuses" /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All Statuses</SelectItem>
-            <SelectItem value="completed">Completed</SelectItem>
-            <SelectItem value="pending">Pending</SelectItem>
-            <SelectItem value="in_progress">In Progress</SelectItem>
-          </SelectContent>
-        </Select>
-
-        <Select value={filterType} onValueChange={setFilterType}>
-          <SelectTrigger className="w-40"><SelectValue placeholder="All Types" /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All Types</SelectItem>
-            <SelectItem value="routine">Routine</SelectItem>
-            <SelectItem value="repair">Repair</SelectItem>
-            <SelectItem value="emergency">Emergency</SelectItem>
-          </SelectContent>
-        </Select>
-
         <Button onClick={() => { setFormData(emptyForm()); setIsAddOpen(true); }} className="ml-auto">
           <Plus className="h-4 w-4 mr-2" /> Record Maintenance
         </Button>
@@ -428,12 +413,8 @@ export default function Maintenance() {
                   <TableRow className="bg-muted/40">
                     <TableHead>Date</TableHead>
                     <TableHead>Machine</TableHead>
-                    <TableHead>Type</TableHead>
                     <TableHead>Description</TableHead>
-                    <TableHead>Performed By</TableHead>
                     <TableHead className="text-right">Cost</TableHead>
-                    <TableHead>Next Due</TableHead>
-                    <TableHead>Status</TableHead>
                     <TableHead className="text-center">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -457,40 +438,12 @@ export default function Maintenance() {
                           <div className="font-medium">{record.machine_name}</div>
                           <div className="text-xs text-muted-foreground font-mono">{record.machine_code}</div>
                         </TableCell>
-                        <TableCell>
-                          <Badge variant="outline" className={cn("text-xs", typeCfg.className)}>
-                            {typeCfg.label}
-                          </Badge>
-                        </TableCell>
                         <TableCell className="max-w-xs">
                           <p className="truncate text-sm">{record.description}</p>
                           {record.notes && <p className="text-xs text-muted-foreground truncate">{record.notes}</p>}
                         </TableCell>
-                        <TableCell className="text-sm">{record.performed_by || <span className="text-muted-foreground italic">—</span>}</TableCell>
                         <TableCell className="text-right font-mono text-sm">
                           {record.cost > 0 ? fmt(record.cost) : <span className="text-muted-foreground">—</span>}
-                        </TableCell>
-                        <TableCell>
-                          {record.next_maintenance_date ? (
-                            <div className={cn(
-                              "text-xs font-medium flex items-center gap-1",
-                              overdue ? "text-red-600" : dueSoon ? "text-amber-600" : "text-muted-foreground"
-                            )}>
-                              {overdue && <AlertCircle className="h-3 w-3" />}
-                              {dueSoon && !overdue && <CalendarClock className="h-3 w-3" />}
-                              {new Date(record.next_maintenance_date).toLocaleDateString("en-GB")}
-                              {overdue && <span className="ml-1">(Overdue)</span>}
-                              {dueSoon && !overdue && <span className="ml-1">(Soon)</span>}
-                            </div>
-                          ) : (
-                            <span className="text-xs text-muted-foreground italic">Not scheduled</span>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          <span className={cn("status-badge flex items-center gap-1 w-fit", statusCfg.className)}>
-                            {statusCfg.icon}
-                            {statusCfg.label}
-                          </span>
                         </TableCell>
                         <TableCell>
                           <div className="flex items-center justify-center gap-1">

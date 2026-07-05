@@ -221,7 +221,7 @@ export default function AccountsLedger() {
         searchQuery
             ? txns.filter(t =>
                 t.partner_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                t.description.toLowerCase().includes(searchQuery.toLowerCase())
+                t.type.toLowerCase().includes(searchQuery.toLowerCase())
             )
             : txns;
 
@@ -241,7 +241,7 @@ export default function AccountsLedger() {
             <div className="relative max-w-sm mb-4">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
-                    placeholder="Search partner or description..."
+                    placeholder="Search partner or type..."
                     value={searchQuery}
                     onChange={e => setSearchQuery(e.target.value)}
                     className="pl-10"
@@ -290,7 +290,6 @@ export default function AccountsLedger() {
                                                 <TableHead>Date</TableHead>
                                                 <TableHead>Supplier</TableHead>
                                                 <TableHead>Type</TableHead>
-                                                <TableHead>Description</TableHead>
                                                 <TableHead className="text-right">Purchased (Dr)</TableHead>
                                                 <TableHead className="text-right">Paid (Cr)</TableHead>
                                                 <TableHead className="text-right">Partner Balance</TableHead>
@@ -315,9 +314,6 @@ export default function AccountsLedger() {
                                                             )}
                                                         </TableCell>
                                                         <TableCell>{getTypeBadge(tx.type, tx.direction)}</TableCell>
-                                                        <TableCell className="text-sm text-muted-foreground max-w-xs">
-                                                            {tx.description}
-                                                        </TableCell>
                                                         <TableCell className="text-right font-mono">
                                                             {tx.direction === "debit"
                                                                 ? <span className="text-destructive">{fmt(tx.amount)}</span>
@@ -389,7 +385,6 @@ export default function AccountsLedger() {
                                                 <TableHead>Date</TableHead>
                                                 <TableHead>Customer</TableHead>
                                                 <TableHead>Type</TableHead>
-                                                <TableHead>Description</TableHead>
                                                 <TableHead className="text-right">Invoiced (Dr)</TableHead>
                                                 <TableHead className="text-right">Received (Cr)</TableHead>
                                                 <TableHead className="text-right">Partner Balance</TableHead>
@@ -414,9 +409,6 @@ export default function AccountsLedger() {
                                                             )}
                                                         </TableCell>
                                                         <TableCell>{getTypeBadge(tx.type, tx.direction)}</TableCell>
-                                                        <TableCell className="text-sm text-muted-foreground max-w-xs">
-                                                            {tx.description}
-                                                        </TableCell>
                                                         <TableCell className="text-right font-mono">
                                                             {tx.direction === "debit"
                                                                 ? <span className="text-destructive">{fmt(tx.amount)}</span>

@@ -1,6 +1,8 @@
-import { Bell, Search, Menu, LogOut, User } from "lucide-react";
+import { useState } from "react";
+import { Search, Menu, LogOut, User, UserPlus, Settings, Loader2, Eye, EyeOff } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -9,8 +11,23 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useAuth } from "@/contexts/AuthContext";
 import { useNavigate } from "react-router-dom";
+import { api } from "@/lib/api";
+import { useToast } from "@/hooks/use-toast";
 
 interface TopbarProps {
   title: string;
@@ -20,11 +37,68 @@ interface TopbarProps {
 export function Topbar({ title, subtitle }: TopbarProps) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const { toast } = useToast();
+
+  // Registration Dialog state
+  const [isRegisterOpen, setIsRegisterOpen] = useState(false);
+  const [registerName, setRegisterName] = useState("");
+  const [registerEmail, setRegisterEmail] = useState("");
+  const [registerUsername, setRegisterUsername] = useState("");
+  const [registerPassword, setRegisterPassword] = useState("");
+  const [registerRole, setRegisterRole] = useState("user");
+  const [registerLoading, setRegisterLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const handleLogout = () => {
     logout();
     navigate("/login");
   };
+
+  const handleRegisterSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setRegisterLoading(true);
+
+    try {
+      const response = await api.post("/auth/register", {
+        name: registerName,
+        email: `${registerUsername.trim().toLowerCase()}@plasticflow.com`,
+        username: registerUsername,
+        password: registerPassword,
+        role: "user",
+      });
+
+      if (response.success) {
+        toast({
+          title: "Success",
+          description: "New user registered successfully",
+        });
+        setIsRegisterOpen(false);
+        // Clear form fields
+        setRegisterName("");
+        setRegisterUsername("");
+        setRegisterPassword("");
+        setShowPassword(false);
+      } else {
+        toast({
+          title: "Registration Failed",
+          description: response.message || "Failed to register user",
+          variant: "destructive",
+        });
+      }
+    } catch (error: any) {
+      console.error("Registration error:", error);
+      const errorMsg = error.response?.data?.message || error.message || "An error occurred during registration";
+      toast({
+        title: "Error",
+        description: errorMsg,
+        variant: "destructive",
+      });
+    } finally {
+      setRegisterLoading(false);
+    }
+  };
+
+  const isAdmin = user?.role === "admin";
 
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-border bg-background/95 backdrop-blur px-6">
@@ -47,13 +121,6 @@ export function Topbar({ title, subtitle }: TopbarProps) {
           />
         </div>
 
-        <Button variant="ghost" size="icon" className="relative">
-          <Bell className="h-5 w-5" />
-          <span className="absolute -top-0.5 -right-0.5 h-4 w-4 rounded-full bg-destructive text-[10px] font-medium text-destructive-foreground flex items-center justify-center">
-            3
-          </span>
-        </Button>
-
         {/* User Menu */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -69,12 +136,25 @@ export function Topbar({ title, subtitle }: TopbarProps) {
           <DropdownMenuContent align="end" className="w-56">
             <DropdownMenuLabel>
               <div className="flex flex-col space-y-1">
-                <p className="text-sm font-medium">{user?.username || "Admin"}</p>
-                <p className="text-xs text-muted-foreground capitalize">
+                <p className="text-sm font-medium">{user?.name || user?.username || "Admin"}</p>
+                <p className="text-xs text-muted-foreground capitalize text-primary font-semibold">
                   {user?.role || "Administrator"}
                 </p>
               </div>
             </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => navigate("/settings")} className="cursor-pointer">
+              <Settings className="mr-2 h-4 w-4" />
+              <span>Account Settings</span>
+            </DropdownMenuItem>
+
+            {isAdmin && (
+              <DropdownMenuItem onClick={() => setIsRegisterOpen(true)} className="cursor-pointer">
+                <UserPlus className="mr-2 h-4 w-4" />
+                <span>Register New User</span>
+              </DropdownMenuItem>
+            )}
+
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={handleLogout} className="text-destructive focus:text-destructive cursor-pointer">
               <LogOut className="mr-2 h-4 w-4" />
@@ -83,6 +163,93 @@ export function Topbar({ title, subtitle }: TopbarProps) {
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+
+      {/* Admin Registration Dialog */}
+      <Dialog open={isRegisterOpen} onOpenChange={setIsRegisterOpen}>
+        <DialogContent className="sm:max-w-[425px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <UserPlus className="h-5 w-5 text-primary" />
+              Register New User
+            </DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleRegisterSubmit} className="space-y-4 pt-2">
+            <div className="space-y-2">
+              <Label htmlFor="reg-name">Full Name *</Label>
+              <Input
+                id="reg-name"
+                value={registerName}
+                onChange={(e) => setRegisterName(e.target.value)}
+                placeholder="John Doe"
+                required
+                disabled={registerLoading}
+                autoComplete="off"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="reg-username">Username *</Label>
+              <Input
+                id="reg-username"
+                value={registerUsername}
+                onChange={(e) => setRegisterUsername(e.target.value)}
+                placeholder="johndoe"
+                required
+                disabled={registerLoading}
+                autoComplete="off"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="reg-password">Password *</Label>
+              <div className="relative">
+                <Input
+                  id="reg-password"
+                  type={showPassword ? "text" : "password"}
+                  value={registerPassword}
+                  onChange={(e) => setRegisterPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="pr-10"
+                  required
+                  minLength={6}
+                  disabled={registerLoading}
+                  autoComplete="new-password"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground focus:outline-none"
+                  disabled={registerLoading}
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-3 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setIsRegisterOpen(false);
+                  setShowPassword(false);
+                }}
+                disabled={registerLoading}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={registerLoading}>
+                {registerLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                Create User
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </header>
   );
 }

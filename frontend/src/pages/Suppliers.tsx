@@ -4,13 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+
 import {
   Dialog,
   DialogContent,
@@ -25,8 +19,9 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/components/ui/tabs";
-import { Plus, Search, Edit2, Phone, Mail, MapPin, Loader2, Building2, Users, TrendingUp } from "lucide-react";
+import { Plus, Search, Edit2, Phone, Mail, MapPin, Loader2, Building2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+
 import { useToast } from "@/hooks/use-toast";
 
 import { api } from "@/lib/api";
@@ -41,8 +36,7 @@ interface Partner {
   city: string;
   is_supplier: boolean;
   is_customer: boolean;
-  supplier_status: "active" | "inactive";
-  customer_status: "active" | "inactive";
+
 }
 
 export default function Suppliers() {
@@ -66,8 +60,7 @@ export default function Suppliers() {
     city: "",
     is_supplier: false,
     is_customer: false,
-    supplier_status: "active" as "active" | "inactive",
-    customer_status: "active" as "active" | "inactive",
+
   });
 
   // Fetch partners
@@ -190,8 +183,7 @@ export default function Suppliers() {
       city: "",
       is_supplier: false,
       is_customer: false,
-      supplier_status: "active",
-      customer_status: "active",
+
     });
     setSelectedPartner(null);
   };
@@ -208,8 +200,6 @@ export default function Suppliers() {
       city: partner.city || "",
       is_supplier: partner.is_supplier,
       is_customer: partner.is_customer,
-      supplier_status: partner.supplier_status || "active",
-      customer_status: partner.customer_status || "active",
     });
     setIsEditOpen(true);
   };
@@ -371,53 +361,7 @@ export default function Suppliers() {
                 </div>
               </div>
 
-              {/* Supplier Details */}
-              {formData.is_supplier && (
-                <div>
-                  <h3 className="text-sm font-medium mb-3">Supplier Details</h3>
-                  <div className="space-y-2">
-                    <Label>Supplier Status</Label>
-                    <Select
-                      value={formData.supplier_status}
-                      onValueChange={(value: "active" | "inactive") =>
-                        setFormData({ ...formData, supplier_status: value })
-                      }
-                    >
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="active">Active</SelectItem>
-                        <SelectItem value="inactive">Inactive</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-              )}
 
-              {/* Customer Details */}
-              {formData.is_customer && (
-                <div>
-                  <h3 className="text-sm font-medium mb-3">Customer Details</h3>
-                  <div className="space-y-2">
-                    <Label>Customer Status</Label>
-                    <Select
-                      value={formData.customer_status}
-                      onValueChange={(value: "active" | "inactive") =>
-                        setFormData({ ...formData, customer_status: value })
-                      }
-                    >
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="active">Active</SelectItem>
-                        <SelectItem value="inactive">Inactive</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-              )}
 
               {/* Form Actions */}
               <div className="flex justify-end gap-2 pt-4 border-t">
@@ -537,53 +481,7 @@ export default function Suppliers() {
               </div>
             </div>
 
-            {/* Supplier Details */}
-            {formData.is_supplier && (
-              <div>
-                <h3 className="text-sm font-medium mb-3">Supplier Details</h3>
-                <div className="space-y-2">
-                  <Label>Supplier Status</Label>
-                  <Select
-                    value={formData.supplier_status}
-                    onValueChange={(value: "active" | "inactive") =>
-                      setFormData({ ...formData, supplier_status: value })
-                    }
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="active">Active</SelectItem>
-                      <SelectItem value="inactive">Inactive</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-            )}
 
-            {/* Customer Details */}
-            {formData.is_customer && (
-              <div>
-                <h3 className="text-sm font-medium mb-3">Customer Details</h3>
-                <div className="space-y-2">
-                  <Label>Customer Status</Label>
-                  <Select
-                    value={formData.customer_status}
-                    onValueChange={(value: "active" | "inactive") =>
-                      setFormData({ ...formData, customer_status: value })
-                    }
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="active">Active</SelectItem>
-                      <SelectItem value="inactive">Inactive</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-            )}
 
             {/* Form Actions */}
             <div className="flex justify-end gap-2 pt-4 border-t">
@@ -636,32 +534,7 @@ export default function Suppliers() {
                     {getPartnerTypeLabel(partner)}
                   </span>
                 </div>
-                <div className="flex flex-col gap-1">
-                  {partner.is_supplier && (
-                    <span
-                      className={cn(
-                        "status-badge text-xs",
-                        partner.supplier_status === "active"
-                          ? "status-badge-success"
-                          : "status-badge-danger"
-                      )}
-                    >
-                      S: {partner.supplier_status}
-                    </span>
-                  )}
-                  {partner.is_customer && (
-                    <span
-                      className={cn(
-                        "status-badge text-xs",
-                        partner.customer_status === "active"
-                          ? "status-badge-success"
-                          : "status-badge-danger"
-                      )}
-                    >
-                      C: {partner.customer_status}
-                    </span>
-                  )}
-                </div>
+
               </div>
 
               <div className="space-y-2">

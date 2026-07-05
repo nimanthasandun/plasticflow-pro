@@ -65,7 +65,8 @@ interface Mold {
 interface Operator {
   id: number;
   name: string;
-  employee_code: string;
+  operator_code: string;
+  employee_code?: string; // alias fallback
 }
 
 interface FinishedProduct {
@@ -206,7 +207,7 @@ export default function Production() {
       if (data.success) {
         toast({
           title: "Success",
-          description: `Operator ${data.data.name} (${data.data.employee_code}) created`,
+          description: `Operator ${data.data.name} (${data.data.operator_code || data.data.employee_code}) created`,
         });
         setNewOperatorName("");
         setNewOperatorPhone("");
@@ -452,7 +453,7 @@ export default function Production() {
                               key={operator.id}
                               value={operator.id.toString()}
                             >
-                              {operator.name} ({operator.employee_code})
+                              {operator.name} ({operator.operator_code || operator.employee_code})
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -488,7 +489,7 @@ export default function Production() {
                               />
                             </div>
                             <div className="text-sm text-muted-foreground">
-                              Employee code will be auto-generated (e.g., EMP-001)
+                              Operator code will be auto-generated (e.g., OP-001)
                             </div>
                           </div>
                           <DialogFooter>

@@ -1,5 +1,5 @@
 const bcrypt = require('bcryptjs');
-const db = require('./config/db');
+const db = require('../config/db');
 
 async function seedAdminUser() {
   try {
@@ -18,7 +18,7 @@ async function seedAdminUser() {
 
       // Update existing admin
       await db.query(
-        'UPDATE users SET password_hash = ?, active = true WHERE username = ?',
+        'UPDATE users SET password = ?, status = \'active\' WHERE username = ?',
         [hashedPassword, 'admin']
       );
 
@@ -28,8 +28,8 @@ async function seedAdminUser() {
 
       // Insert new admin
       await db.query(
-        'INSERT INTO users (name, email, username, password_hash, role) VALUES (?, ?, ?, ?, ?)',
-        ['Admin User', 'admin@plasticflow.com', 'admin', hashedPassword, 'admin']
+        'INSERT INTO users (name, email, username, password, role, status) VALUES (?, ?, ?, ?, ?, ?)',
+        ['Admin User', 'admin@plasticflow.com', 'admin', hashedPassword, 'admin', 'active']
       );
 
       console.log('✅ Admin user created successfully');
@@ -37,7 +37,7 @@ async function seedAdminUser() {
 
     // Verify the user
     const [users] = await db.query(
-      'SELECT id, name, username, email, role, active FROM users WHERE username = ?',
+      'SELECT id, name, username, email, role, status FROM users WHERE username = ?',
       ['admin']
     );
 

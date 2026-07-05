@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, ReactNode } from "react";
+import { createContext, useContext, useState, useEffect, ReactNode } from "react";
 
 import { api } from "@/lib/api";
 
@@ -30,12 +30,40 @@ interface AuthProviderProps {
 }
 
 export const AuthProvider = ({ children }: AuthProviderProps) => {
-    const [user, setUser] = useState<User | null>(() => {
-        // Check if user is already logged in (from localStorage)
-        const savedUser = localStorage.getItem("user");
-        const token = localStorage.getItem("token");
-        return (savedUser && token) ? JSON.parse(savedUser) : null;
-    });
+    const [user, setUser] = useState<User | null>(null);
+    const [isValidating, setIsValidating] = useState(true);
+
+    // On mount, validate the stored token with the server
+    useEffect(() => {
+        const validateToken = async () => {
+            const savedUser = localStorage.getItem("user");
+            const token = localStorage.getItem("token");
+
+            if (!savedUser || !token) {
+                setIsValidating(false);
+                return;
+            }
+
+            try {
+                const data = await api.get("/auth/me");
+                if (data.success) {
+                    setUser(JSON.parse(savedUser));
+                } else {
+                    // Token invalid — clear and force re-login
+                    localStorage.removeItem("user");
+                    localStorage.removeItem("token");
+                }
+            } catch {
+                // Network error or 401 — clear stale token
+                localStorage.removeItem("user");
+                localStorage.removeItem("token");
+            } finally {
+                setIsValidating(false);
+            }
+        };
+
+        validateToken();
+    }, []);
 
     const login = async (username: string, password: string): Promise<boolean> => {
         try {
@@ -71,6 +99,14 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
         logout,
         isAuthenticated: !!user,
     };
+
+    if (isValidating) {
+        return (
+            <div className="flex items-center justify-center h-screen bg-background">
+                <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+            </div>
+        );
+    }
 
     return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };

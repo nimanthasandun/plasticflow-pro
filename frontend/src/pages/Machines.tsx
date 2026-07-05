@@ -20,6 +20,7 @@ import {
 import { Plus, Edit2, CircleDot, Clock, Wrench, Activity, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
+import { api } from "@/lib/api";
 
 interface Machine {
   id: number;
@@ -53,7 +54,7 @@ const statusConfig = {
     dotClass: "bg-destructive",
   },
 };
-import { api } from "@/lib/api";
+
 
 export default function Machines() {
   const [machines, setMachines] = useState<Machine[]>([]);
@@ -457,16 +458,6 @@ export default function Machines() {
                 </div>
 
                 <div className="space-y-3 text-sm">
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Today's Output</span>
-                    <span className="font-semibold">
-                      {(machine.today_production || 0).toLocaleString()} units
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Total Hours</span>
-                    <span>{(machine.total_hours || 0).toLocaleString()} hrs</span>
-                  </div>
                   {machine.last_maintenance && (
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">Last Maintenance</span>
