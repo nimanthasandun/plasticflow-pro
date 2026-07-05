@@ -48,10 +48,9 @@ async function runCompleteMigration() {
         console.log(' 16. sales');
         console.log(' 17. sale_items');
         console.log(' 18. customer_payments');
-        console.log(' 19. supplier_payments');
-        console.log(' 20. payments');
-        console.log(' 21. production_outputs');
-        console.log(' 22. maintenance_records');
+        console.log(' 19. payments');
+        console.log(' 20. production_outputs');
+        console.log(' 21. maintenance_records');
 
         process.exit(0);
     } catch (error) {

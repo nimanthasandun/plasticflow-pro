@@ -655,11 +655,11 @@ exports.getSupplierLedger = async (req, res) => {
         COALESCE(SUM(mt.quantity * mt.purchase_price), 0) as total_amount,
         COALESCE(SUM(CASE WHEN mt.payment_method = 'cash' THEN mt.quantity * mt.purchase_price ELSE 0 END), 0) as cash_amount,
         COALESCE(SUM(CASE WHEN mt.payment_method = 'credit' THEN mt.quantity * mt.purchase_price ELSE 0 END), 0) as credit_amount,
-        COALESCE(SUM(sp.amount), 0) as total_paid,
-        COALESCE(SUM(CASE WHEN mt.payment_method = 'credit' THEN mt.quantity * mt.purchase_price ELSE 0 END), 0) - COALESCE(SUM(sp.amount), 0) as outstanding_balance
+        COALESCE(SUM(p.amount), 0) as total_paid,
+        COALESCE(SUM(CASE WHEN mt.payment_method = 'credit' THEN mt.quantity * mt.purchase_price ELSE 0 END), 0) - COALESCE(SUM(p.amount), 0) as outstanding_balance
        FROM business_partners bp
        LEFT JOIN material_transactions mt ON bp.id = mt.supplier_id AND mt.transaction_type = 'IN'
-       LEFT JOIN supplier_payments sp ON bp.id = sp.supplier_id
+       LEFT JOIN payments p ON bp.id = p.partner_id AND p.partner_type = 'supplier' AND p.payment_type = 'payment'
        WHERE bp.is_supplier = TRUE
        GROUP BY bp.id, bp.name
        HAVING transaction_count > 0

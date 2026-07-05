@@ -33,17 +33,13 @@ CREATE TABLE IF NOT EXISTS business_partners (
   city VARCHAR(100) DEFAULT NULL,
   is_supplier TINYINT(1) DEFAULT 0,
   is_customer TINYINT(1) DEFAULT 0,
-  supplier_status ENUM('active', 'inactive') DEFAULT 'active',
-  customer_status ENUM('active', 'inactive') DEFAULT 'active',
   created_by INT NOT NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   FOREIGN KEY (created_by) REFERENCES users(id),
   INDEX idx_name (name),
   INDEX idx_is_supplier (is_supplier),
-  INDEX idx_is_customer (is_customer),
-  INDEX idx_supplier_status (supplier_status),
-  INDEX idx_customer_status (customer_status)
+  INDEX idx_is_customer (is_customer)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- ============================================
@@ -99,7 +95,6 @@ CREATE TABLE IF NOT EXISTS material_transactions (
 CREATE TABLE IF NOT EXISTS machines (
   id INT AUTO_INCREMENT PRIMARY KEY,
   code VARCHAR(50) NOT NULL UNIQUE,
-  machine_code VARCHAR(50) NOT NULL,
   name VARCHAR(200) NOT NULL,
   type VARCHAR(100) DEFAULT NULL,
   manufacturer VARCHAR(100) DEFAULT NULL,
@@ -119,7 +114,6 @@ CREATE TABLE IF NOT EXISTS machines (
   total_hours DECIMAL(10, 2) DEFAULT 0.00,
   last_maintenance DATE DEFAULT NULL,
   FOREIGN KEY (created_by) REFERENCES users(id),
-  INDEX idx_machine_code (machine_code),
   INDEX idx_status (status),
   INDEX idx_name (name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
@@ -130,7 +124,6 @@ CREATE TABLE IF NOT EXISTS machines (
 CREATE TABLE IF NOT EXISTS molds (
   id INT AUTO_INCREMENT PRIMARY KEY,
   code VARCHAR(50) NOT NULL UNIQUE,
-  mold_code VARCHAR(50) NOT NULL,
   name VARCHAR(200) NOT NULL,
   product_type VARCHAR(100) DEFAULT NULL,
   cavity_count INT DEFAULT 1,
@@ -147,7 +140,6 @@ CREATE TABLE IF NOT EXISTS molds (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   FOREIGN KEY (created_by) REFERENCES users(id),
-  INDEX idx_mold_code (mold_code),
   INDEX idx_status (status),
   INDEX idx_name (name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
@@ -402,25 +394,7 @@ CREATE TABLE IF NOT EXISTS customer_payments (
   INDEX idx_customer_id (customer_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- ============================================
--- 19. SUPPLIER PAYMENTS TABLE
--- ============================================
-CREATE TABLE IF NOT EXISTS supplier_payments (
-  id INT AUTO_INCREMENT PRIMARY KEY,
-  supplier_id INT NOT NULL,
-  amount DECIMAL(10, 2) NOT NULL,
-  payment_date DATE NOT NULL,
-  payment_method ENUM('cash', 'bank_transfer', 'cheque') DEFAULT 'cash',
-  reference_number VARCHAR(100) DEFAULT NULL,
-  notes TEXT DEFAULT NULL,
-  created_by INT NOT NULL,
-  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (supplier_id) REFERENCES business_partners(id) ON DELETE CASCADE,
-  FOREIGN KEY (created_by) REFERENCES users(id),
-  INDEX idx_supplier_id (supplier_id),
-  INDEX idx_payment_date (payment_date),
-  INDEX idx_payment_method (payment_method)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
 
 -- ============================================
 -- 20. PAYMENTS TABLE

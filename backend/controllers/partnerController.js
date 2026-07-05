@@ -90,9 +90,7 @@ exports.createPartner = async (req, res) => {
       address,
       city,
       is_supplier,
-      is_customer,
-      supplier_status,
-      customer_status
+      is_customer
     } = req.body;
 
     if (!name) {
@@ -271,9 +269,9 @@ exports.recordPayment = async (req, res) => {
 
     // Insert payment record
     await db.query(
-      `INSERT INTO supplier_payments 
-       (supplier_id, amount, payment_date, payment_method, reference_number, notes, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO payments 
+       (partner_id, partner_type, amount, payment_type, payment_date, payment_method, reference_no, notes, created_by)
+       VALUES (?, 'supplier', ?, 'payment', ?, ?, ?, ?, ?)`,
       [
         req.params.id,
         amount,
@@ -302,14 +300,19 @@ exports.recordPayment = async (req, res) => {
 // @desc    Get payment history for supplier
 // @route   GET /api/partners/:id/payments
 // @access  Private
+// @desc    Get payment history for supplier
+// @route   GET /api/partners/:id/payments
+// @access  Private
 exports.getPaymentHistory = async (req, res) => {
   try {
     const [payments] = await db.query(
-      `SELECT sp.*, u.name as created_by_name
-       FROM supplier_payments sp
-       LEFT JOIN users u ON sp.created_by = u.id
-       WHERE sp.supplier_id = ?
-       ORDER BY sp.payment_date DESC, sp.created_at DESC`,
+      `SELECT p.id, p.partner_id as supplier_id, p.amount, p.payment_date, p.payment_method, 
+              p.reference_no as reference_number, p.notes, p.created_by, p.created_at, 
+              u.name as created_by_name
+       FROM payments p
+       LEFT JOIN users u ON p.created_by = u.id
+       WHERE p.partner_id = ? AND p.partner_type = 'supplier' AND p.payment_type = 'payment'
+       ORDER BY p.payment_date DESC, p.created_at DESC`,
       [req.params.id]
     );
 
